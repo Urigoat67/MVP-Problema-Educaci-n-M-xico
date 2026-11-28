@@ -148,3 +148,29 @@ progress{width:100%;accent-color:var(--accent)}
 .prompt-preview-body{display:grid;gap:.75rem;border:1px solid var(--line);border-radius:.85rem;padding:1rem;background:var(--tint)}
 .prompt-preview-body h4{margin:0;font-size:.9rem;color:var(--accent)}
 .prompt-preview-body p{margin-top:.25rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.session-menu{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;font-size:.92rem;color:var(--muted)}
+.session-menu strong{color:var(--ink)}
+.hero-actions{margin-top:1.2rem}
+.hero-actions .action{margin-top:0}
+.auth-panel{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.auth-panel .form{padding:0}
+.auth-panel .tabs{margin-top:0;flex-wrap:nowrap}
+.auth-panel .tabs button{flex:1 1 auto;padding:.45rem .55rem;font-size:.93rem;white-space:nowrap}
+@media(max-width:700px){.auth-panel{grid-template-columns:1fr}.auth-panel .tabs{flex-wrap:wrap}}
+.auth-panel .tabs button[aria-selected="true"]{background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.auth-panel h3{font-size:1rem;margin-top:.4rem;color:var(--accent)}
+.auth-narrow{max-width:32rem;margin-inline:auto}
+.action:disabled{opacity:.6;cursor:progress}
+.form-error{background:#fdecec;color:#8a1f1f;padding:.65rem .75rem;border-radius:.65rem}
+.hint{font-size:.88rem;margin-top:-.35rem}
+.role-choice{display:flex;gap:1rem;border:1px solid var(--line);border-radius:.65rem;padding:.55rem .8rem}
+.role-choice legend{font-weight:800;padding-inline:.3rem}
+.role-choice label{display:flex;align-items:center;gap:.4rem}
+.role-choice input{width:auto}
+.join-code{font-size:clamp(1.8rem,5vw,2.6rem);font-weight:850;letter-spacing:.06em;color:var(--accent);background:var(--tint);border-radius:.75rem;padding:.5rem .9rem;text-align:center}
+.demo-accounts{margin-top:.6rem}
+.demo-accounts summary{cursor:pointer;color:var(--accent);font-weight:750}
+.demo-accounts p{margin-block:.4rem}
+.signed-in{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem}
+.auth-footer{margin-top:1rem;font-size:.92rem}
+.auth-footer a{color:var(--accent);text-decoration:underline}
