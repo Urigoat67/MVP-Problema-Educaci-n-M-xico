@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useApi } from '@/lib/api';
+import { useApi } from '@/lib/use-api';
 import type { GroupDashboard, Overview, SchoolDashboard, StudentProfile, StudentRow } from '@/lib/types';
 import { LoadState, useCatalog } from './catalogo';
 import { Bars, Distribution, Evolution, Kpi, RiskBadge, Trend } from './graficas';

@@ -28,6 +28,7 @@ from app.permissions import (
     ensure_can_upload_media,
     forbidden,
     is_admin,
+    is_independent,
     tenant_id,
     visible_media_filter,
 )
@@ -107,6 +108,8 @@ def _clean_filename(filename: str | None, extension: str) -> str:
 
 
 def _resolve_plantel(db: Session, current: Usuario, requested: int | None) -> int | None:
+    if is_independent(current):
+        return None
     if not is_admin(current):
         return tenant_id(current)
     if requested is not None and db.get(Plantel, requested) is None:
@@ -121,7 +124,8 @@ def _new_asset(
         plantel_id=plantel_id,
         owner_id=current.id,
         category=meta.category.value,
-        visibility=meta.visibility,
+        # No school to share with: personal accounts only keep private files.
+        visibility="private" if is_independent(current) else meta.visibility,
         entity_type=meta.entity_type,
         entity_id=meta.entity_id,
         title=meta.title,

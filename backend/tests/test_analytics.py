@@ -277,3 +277,21 @@ def test_admin_needs_plantel_for_school_dashboard(client, school):
     r = client.get("/api/v1/analytics/school", params={"plantel_id": school["plantel"]["id"]},
                    headers=auth_headers(admin))
     assert r.status_code == 200
+
+
+def test_independent_accounts_get_empty_analytics_not_403(client, challenges):
+    tokens = {}
+    for role in ("alumno", "docente"):
+        r = client.post("/api/v1/auth/register-independent",
+                        json={"email": f"{role}@example.com", "password": "ClaveSegura1", "role": role})
+        assert r.status_code == 201, r.text
+        tokens[role] = r.json()["access_token"]
+    student = auth_headers(tokens["alumno"])
+
+    r = client.post("/api/v1/evaluations", headers=student, json={"challenge_id": challenges["water"], "proposal": EXAMPLE})
+    assert r.status_code == 200 and r.json()["result_id"] is None  # no group: nothing stored
+    profile = client.get("/api/v1/analytics/students/me", headers=student).json()
+    assert profile["level"] == "Sin datos" and profile["group"] is None
+    assert client.get("/api/v1/analytics/students/me/ranking", headers=student).json() == []
+    board = client.get("/api/v1/analytics/teacher", headers=auth_headers(tokens["docente"])).json()
+    assert board["students"] == 0 and board["groups"] == []

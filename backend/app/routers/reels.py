@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_reels_user
 from app.models import Reel, Usuario
-from app.permissions import is_admin, tenant_id
+from app.permissions import is_admin, is_independent, tenant_id
 from app.schemas import ReelCreate, ReelOut
 from app.services.reels import generar_reel
 from app.services.storage import get_storage_backend
@@ -22,12 +22,17 @@ ReelsUser = Annotated[Usuario | None, Depends(get_reels_user)]
 
 
 def _visible_reels(current: Usuario | None) -> Select:
-    """Admin: all. Others: reels authored in their plantel. Anonymous: anonymous reels."""
+    """Admin: all. School users: reels of their plantel. Independent: own reels.
+
+    Anonymous (demo mode): anonymous reels.
+    """
     stmt = select(Reel)
     if current is None:
         return stmt.where(Reel.user_id.is_(None))
     if is_admin(current):
         return stmt
+    if is_independent(current):
+        return stmt.where(Reel.user_id == current.id)
     authors = select(Usuario.id).where(Usuario.plantel_id == tenant_id(current))
     return stmt.where(Reel.user_id.in_(authors))
 
@@ -46,7 +51,7 @@ def crear_reel(
     db: DbSession,
     current: ReelsUser,
 ) -> Reel:
-    if current is not None and not is_admin(current):
+    if current is not None and not is_admin(current) and not is_independent(current):
         tenant_id(current)
     reel = Reel(
         tema=payload.tema,

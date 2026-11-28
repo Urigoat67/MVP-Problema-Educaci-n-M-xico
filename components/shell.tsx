@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { SessionMenu } from '@/components/session-menu';
 
 export const portals = [
   { name: 'Docente', href: '/docente', mark: '▤', description: 'Elige un problema y prepara una actividad para tu clase.' },
@@ -15,6 +16,7 @@ export function Shell({ children, role }: { children: ReactNode; role?: typeof p
       {role && <nav className="role-nav" aria-label="Portales">
         {portals.map(portal => <Link key={portal.href} href={portal.href} aria-current={role === portal.name ? 'page' : undefined}>{portal.name}</Link>)}
       </nav>}
+      <SessionMenu />
     </div></header>
     <main id="contenido" className="wrap main">{children}</main>
   </div>;

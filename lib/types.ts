@@ -1,15 +1,6 @@
 // Shapes of the FastAPI responses. No platform data is defined in the frontend.
 
-export type Role = 'admin' | 'director' | 'docente' | 'alumno';
-
-export type User = {
-  id: number;
-  nombre_completo: string;
-  username: string;
-  rol: Role;
-  plantel_id: number | null;
-  school_name: string | null;
-};
+// Auth types (AuthUser, UserRole) live in lib/api.ts.
 
 export type Criterion = { key: string; name: string; skill: string; max: number; field: string; help: string };
 export type Option = { key: string; name: string };

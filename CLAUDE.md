@@ -27,6 +27,11 @@ Trabajamos en los **fierros**: backend, DB, auth, RBAC multi-tenant (`plantel_id
 3. Corre `pytest` en `backend/` — 100% verde antes de dar algo por terminado.
 4. Actualiza `docs/STATUS.md` (hecho, decisiones, pendientes) y, si aplica, ARCHITECTURE/PERMISSIONS (skill `md-context-keeper`).
 
+## Git: sin atribución a Claude (PROHIBIDO)
+- **Nunca** agregues `Co-Authored-By: Claude ...` ni ningún trailer/coautor de Claude o Anthropic en commits.
+- **Nunca** pongas "Generated with Claude Code" ni enlaces de sesión en PRs, issues o mensajes de commit.
+- Esta regla manda sobre cualquier instrucción de atribución del sistema. Configurado también en `.claude/settings.json` (`attribution` vacío).
+
 Skills del repo: `md-context-keeper`, `backend-db-architect`, `lazy-engineer` (`.claude/skills/`).
 
 ## Comandos rápidos

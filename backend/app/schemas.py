@@ -105,6 +105,15 @@ class UserRegistration(BaseModel):
     group_name: str | None = Field(default=None, min_length=1, max_length=100)
 
 
+class IndependentRegistration(BaseModel):
+    """Account without a school: email + password; name/username are derived."""
+
+    email: EmailStr
+    password: Password
+    role: Literal["docente", "alumno"] = "alumno"
+    full_name: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class AuthResponse(Token):
     user: UserOut
 

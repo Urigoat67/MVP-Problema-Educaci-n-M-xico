@@ -10,6 +10,7 @@ from app.models import Challenge, ChallengeResult, Grupo, Plantel, Rol, Usuario
 from app.permissions import (
     ensure_can_view_group,
     ensure_can_view_user,
+    is_independent,
     scope_plantel_id,
     visible_groups_filter,
 )
@@ -24,6 +25,8 @@ Staff = Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR, Rol.DO
 
 
 def _visible_groups(db: Session, current: Usuario, extra=None) -> list[Grupo]:
+    if is_independent(current):  # no school: no groups, never a 403
+        return []
     stmt = select(Grupo).where(Grupo.activo)
     clause = visible_groups_filter(current)
     if clause is not None:

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useApi } from '@/lib/api';
+import { useApi } from '@/lib/use-api';
 import type { Activity } from '@/lib/classroom';
 import type { Challenge, Group, Student } from '@/lib/types';
 import { LoadState, useCatalog } from './catalogo';

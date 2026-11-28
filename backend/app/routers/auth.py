@@ -12,6 +12,7 @@ from app.models import AlumnoGrupo, Grupo, Plantel, Rol, Usuario
 from app.permissions import MANAGED_ROLES, forbidden
 from app.schemas import (
     AuthResponse,
+    IndependentRegistration,
     MeOut,
     PasswordChange,
     SchoolRegistration,
@@ -26,6 +27,7 @@ from app.services.credentials import (
     find_plantel_by_code,
     school_code_taken,
     unique_join_code,
+    unique_username,
     username_taken,
 )
 
@@ -185,6 +187,31 @@ def register(payload: UserRegistration, db: DbSession) -> AuthResponse:
     db.flush()
     if grupo is not None:
         db.add(AlumnoGrupo(alumno_id=user.id, grupo_id=grupo.id))
+    _commit_or_conflict(db)
+    db.refresh(user)
+    return AuthResponse(access_token=issue_token(user), user=UserOut.model_validate(user))
+
+
+@router.post(
+    "/register-independent",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register_independent(payload: IndependentRegistration, db: DbSession) -> AuthResponse:
+    """Public: docente/alumno account with no school (personal resources only)."""
+    email = payload.email.lower()
+    if email_taken(db, email):
+        raise _conflict("El correo ya está registrado.")
+    local_part = email.split("@", 1)[0]
+    user = Usuario(
+        plantel_id=None,
+        nombre_completo=(payload.full_name or local_part).strip(),
+        username=unique_username(db, local_part, set()),
+        email=email,
+        password_hash=hash_password(payload.password),
+        rol=payload.role,
+    )
+    db.add(user)
     _commit_or_conflict(db)
     db.refresh(user)
     return AuthResponse(access_token=issue_token(user), user=UserOut.model_validate(user))

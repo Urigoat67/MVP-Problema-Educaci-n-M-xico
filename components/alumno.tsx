@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useApi } from '@/lib/api';
+import { useApi } from '@/lib/use-api';
 import type { Challenge, RankingRow, StudentProfile } from '@/lib/types';
-import { useUser } from './acceso-demo';
+import { useAuth } from './auth-provider';
 import { LoadState, useCatalog } from './catalogo';
 import { StudentChallenge } from './reto-evaluado';
 import { StudentBoard } from './tableros';
@@ -12,7 +12,7 @@ type View = 'Mi tablero' | 'Materias' | 'Retos' | 'Mi avance';
 const views: View[] = ['Mi tablero', 'Materias', 'Retos', 'Mi avance'];
 
 export function Student() {
-  const user = useUser();
+  const user = useAuth().user!;
   const catalog = useCatalog();
   const firstName = user.nombre_completo.split(' ')[0];
   const [view, setView] = useState<View>('Mi tablero');

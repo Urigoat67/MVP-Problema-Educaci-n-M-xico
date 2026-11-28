@@ -53,6 +53,7 @@
 | GET | `/auth/me` | `UserOut` (incluye `must_change_password`) |
 | POST | `/auth/register-school` | `{school_name, school_code, full_name, username, email, password}` → 201 `{access_token, token_type, user, plantel}`; transacción única; 409 duplicados |
 | POST | `/auth/register` | `{full_name, username, email?, password, role: docente\|alumno, school_code, group_id?\|group_name?}` → 201 `{access_token, user}`; email obligatorio para docente; grupo solo alumno |
+| POST | `/auth/register-independent` | `{email, password, role: docente\|alumno, full_name?}` → 201 `{access_token, token_type, user}`; sin escuela (`plantel_id` NULL), `username` derivado del correo; 409 correo duplicado |
 | POST | `/auth/change-password` | `{current_password, new_password}` → apaga `must_change_password` |
 | GET/POST | `/users` | filtros `rol`, `plantel_id` (admin) |
 | GET | `/users/excel-template` | `plantilla_usuarios_aula.xlsx` (hojas `Usuarios`, `Instrucciones`) |

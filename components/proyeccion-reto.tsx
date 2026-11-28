@@ -1,6 +1,6 @@
 'use client';
 
-import { useApi } from '@/lib/api';
+import { useApi } from '@/lib/use-api';
 import type { Challenge } from '@/lib/types';
 import { LiveProjection } from './proyeccion-en-vivo';
 

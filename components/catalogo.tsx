@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import { useApi } from '@/lib/api';
+import { useApi } from '@/lib/use-api';
 import type { Catalog } from '@/lib/types';
 
 const CatalogContext = createContext<Catalog | null>(null);

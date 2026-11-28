@@ -97,7 +97,7 @@ export function StudentChallenge({ challenge, firstName, onEvaluated }: {
         <h2>Asistente de aprendizaje</h2>
         {sent && <EvaluationConversation proposal={sent.proposal} question={sent.question}
           startedAt={startedAt} evaluation={result} individual />}
-        {result && <p className="callout section" role="status">Guardamos este resultado en tu avance.</p>}
+        {result?.result_id && <p className="callout section" role="status">Guardamos este resultado en tu avance.</p>}
         {error && <p className="callout section" role="alert">{error}</p>}
         {confirmed && !sent && <PromptPreview challengeId={challenge.id} proposal={proposal} guidance={question} />}
         {!confirmed && <p>Confirma tus datos para ver cómo se arma el prompt con tu propuesta.</p>}

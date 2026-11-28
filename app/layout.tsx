@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { CatalogProvider } from '@/components/catalogo';
+import { AuthProvider } from '@/components/auth-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -9,5 +10,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="es-MX"><body><CatalogProvider>{children}</CatalogProvider></body></html>;
+  return <html lang="es-MX"><body><AuthProvider><CatalogProvider>{children}</CatalogProvider></AuthProvider></body></html>;
 }

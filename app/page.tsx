@@ -3,7 +3,14 @@ import { portals, Shell } from '@/components/shell';
 
 export default function Home() {
   return <Shell>
-    <section className="hero"><p className="eyebrow">Aula de Retos</p><h1>Tres portales, una escuela</h1><p>Prepara actividades, resuelve retos y acompaña el aprendizaje.</p></section>
+    <section className="hero"><p className="eyebrow">Aula de Retos</p><h1>Tres portales, una escuela</h1><p>Prepara actividades, resuelve retos y acompaña el aprendizaje.</p>
+      <div className="tool-row hero-actions">
+        <Link className="action light" href="/login">Iniciar sesión</Link>
+        <Link className="action" href="/login?tab=register">Crear cuenta</Link>
+        <Link className="action" href="/login?tab=personal">Crear cuenta sin escuela</Link>
+        <Link className="action" href="/login?tab=school">Registrar mi escuela</Link>
+      </div>
+    </section>
     <section className="grid three section" aria-label="Elige un portal">
       {portals.map(portal => <Link className="card portal" href={portal.href} key={portal.href}>
         <span className="symbol" aria-hidden="true">{portal.mark}</span>
