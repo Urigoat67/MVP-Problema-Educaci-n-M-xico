@@ -49,7 +49,7 @@ def _ffmpeg() -> str:
 # Duration -------------------------------------------------------------------
 def speedup_rate(total: float, max_total: float) -> str:
     """edge-tts ``rate`` needed to bring ``total`` under ``max_total`` (capped)."""
-    pct = math.ceil((total / max_total - 1) * 100) + 5
+    pct = math.ceil(round((total / max_total - 1) * 100, 6)) + 5
     return f"+{max(0, min(MAX_SPEEDUP_PCT, pct))}%"
 
 

@@ -16,7 +16,8 @@
     ├─ security.py (bcrypt, PyJWT)
     ├─ services/credentials.py (join_code, password temporal, username único, hash paralelo)
     ├─ services/excel_users.py (openpyxl en memoria: plantilla, import, padrón, reset)
-    ├─ services/reels.py ── BackgroundTasks ──► guion.py · tts.py · render.py · ffmpeg
+    ├─ services/reels.py ── BackgroundTasks ──► guion.py (LLM, 5-7 escenas c/código) · tts.py
+    │                        └─► worker `python -I render.py` (sin env) ──raw rgb24──► ffmpeg (-t 30)
     ├─ SQLAlchemy 2.0 ──► PostgreSQL 16 (Docker/prod, psycopg 3) · SQLite (tests / local sin Docker)
     └─ services/storage.py  StorageBackend ──► LocalFileStore (MEDIA_DIR, hoy) | S3FileStore (S3/R2/MinIO)
 
@@ -75,7 +76,7 @@ CORS expone `Content-Disposition`, `X-Import-Created`, `X-Import-Errors` (el fro
 4. Se arma el `.xlsx` (`Credenciales` + `Resumen` con advertencia) en `BytesIO`, `commit`, respuesta. Las contraseñas en claro nunca tocan disco ni DB.
 
 ## Configuración (`config.py`, env / `.env`)
-`DATABASE_URL`, `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES` (480), `CORS_ORIGINS`, `SEED_ADMIN_USERNAME/PASSWORD`, `REELS_REQUIRE_AUTH` (true; dev compose = false), `MEDIA_DIR`, `STORAGE_BACKEND`, `MEDIA_MAX_IMAGE/VIDEO/DOC_MB` (8/25/10), `MEDIA_URL_EXPIRE_SECONDS`, `S3_*`, `REEL_*`, `EDGE_TTS_VOICE`, `LLM_API_KEY/BASE_URL/MODEL`.
+`DATABASE_URL`, `SECRET_KEY`, `ACCESS_TOKEN_EXPIRE_MINUTES` (480), `CORS_ORIGINS`, `SEED_ADMIN_USERNAME/PASSWORD`, `REELS_REQUIRE_AUTH` (true; dev compose = false), `MEDIA_DIR`, `STORAGE_BACKEND`, `MEDIA_MAX_IMAGE/VIDEO/DOC_MB` (8/25/10), `MEDIA_URL_EXPIRE_SECONDS`, `S3_*`, `REEL_*` (`REEL_MIN_DURATION` 15, `REEL_MAX_DURATION` 30, `REEL_RENDER_TIMEOUT` 300), `EDGE_TTS_VOICE`, `LLM_API_KEY/BASE_URL/MODEL`.
 
 ## Storage
 - `services/storage.py`: ABC `StorageBackend` (`save_bytes`, `save_file`, `exists`, `delete`, `get_download_url`, `get_upload_url`, `resolve_local_path`). `get_storage_backend(provider=None)` elige por `STORAGE_BACKEND` o por el `storage_provider` **de la fila**, así que en una migración lo viejo se sigue sirviendo de local y lo nuevo de S3.

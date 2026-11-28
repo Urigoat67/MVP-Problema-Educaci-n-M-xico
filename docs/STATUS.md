@@ -1,11 +1,12 @@
 # STATUS — Backend Aula de Retos
 Última actualización: 2026-11-28
 
-Tests: `cd backend && .venv/bin/pytest -q` → **55 passed** (auth 4, roles 2, reels 5, school_registration 11, excel_users 6, permissions 12, media 17). bcrypt a 4 rondas solo en tests (`conftest.fast_bcrypt`).
+Tests: `cd backend && .venv/bin/pytest -q` → **103 passed** (auth 4, roles 2, reels 5, reel_core 48, school_registration 11, excel_users 6, permissions 12, media 17). bcrypt a 4 rondas solo en tests (`conftest.fast_bcrypt`).
 
 ## Hecho
 - [x] FastAPI + CORS + `/health`; modelos `planteles`, `usuarios`, `grupos`, `alumno_grupo`, `reels`; auth JWT + bcrypt; seed demo idempotente; Docker dev/prod.
 - [x] Reels en `BackgroundTasks` (guion LLM/fallback → edge-tts → Pillow → ffmpeg).
+- [x] **Reels v2** (`services/guion.py`, `render.py`, `reels.py`): 5-7 escenas con arco (`gancho→contexto→explicacion→ejemplo→dato→cierre`), **cada escena con su propio código** `render_escena(draw, t, p, W, H)` + helpers (`fondo`, `texto`, `flecha`, `estrella`, `ease`…); overlay fijo legible (título, subtítulo animado, etiqueta del tipo, barra de progreso, crossfade). Duración **15-30 s** garantizada (`fit_timeline`: acelera voz hasta +25 %, recorta escenas intermedias, rellena pausas; ffmpeg `-t` tope). Escena con código malo → solo esa cae a plantilla animada por tipo.
 - [x] **Organizaciones**: `Plantel.join_code` (`ESC-XXXX`, demo `DEMO-2026`) + `allow_self_registration`; `Usuario.must_change_password`; índices `(plantel_id, rol)`, `(plantel_id, nombre)`.
 - [x] **Auth**: `register-school` (plantel + director atómico, devuelve token), `register` (docente/alumno por `clave` o `join_code`), login con username **o** email, `change-password`.
 - [x] **Excel** (`services/excel_users.py`, openpyxl en memoria): plantilla, import masivo con credenciales descargables y errores por fila, export de padrón, reset masivo de contraseñas.
@@ -22,12 +23,13 @@ Tests: `cd backend && .venv/bin/pytest -q` → **55 passed** (auth 4, roles 2, r
 | S6 director sobre director/admin | ✅ | `ensure_can_manage_user`. |
 | S7 `None == None` | ✅ | `tenant_id()` → 403. |
 | S8 email duplicado = 500; no-admin sin plantel | ✅ | 409 / 422. |
-| S9 `services/render.py:193` `exec()` de código LLM | ⏳ | Aceptado para demo; desactivar `_marco_ia` en prod. |
+| S9 `exec()` de código LLM | ✅ mitigado | Worker aparte `python -I render.py` **sin env** (sin `SECRET_KEY`/DB/S3), validación `ast` allowlist (sin import/while/try/clases/`_`/`.format`/`gi_`/`f_`…), builtins mínimos, `range`≤2000, SIGALRM 0.5 s por cuadro, RLIMIT_AS 1.5 GB / CPU 300 s, timeout 300 s; si el worker muere se reintenta solo con plantillas. No es un sandbox perfecto: si se necesita más, contenedor dedicado sin red. |
 | S10 defaults inseguros en `config.py` | ⏳ | Fallar al arrancar en prod si `SECRET_KEY`/`SEED_ADMIN_PASSWORD` son default. |
 | S11 endpoints públicos sin rate limit (`login`, `register*`) | ⏳ | Fuerza bruta / spam de escuelas. Opción ligera: limitador en memoria por IP o en el proxy de Foundathyon. |
 | S12 `join_code` no rotable | ⏳ | Si se filtra, hoy solo queda apagar `allow_self_registration`. Agregar `POST /planteles/{id}/rotate-join-code`. |
 
 ## Decisiones
+- Reels: el subtítulo/título los dibuja el overlay, no la IA (legibilidad garantizada); la IA solo ilustra entre y=170-860. Render E2E en Docker **no verificado** (se canceló por tiempo en la laptop): validar en el primer deploy.
 - Media: `object_key` **no** es unique (el mismo link externo lo pueden registrar varios); las keys locales/S3 son UUID. Docente ve notas de alumnos de sus grupos aunque sean `private` (supervisión); `private` sí oculta a compañeros y a otros docentes. Delivery local con URL firmada (equivalente local de una presigned URL). Archivo perdido (disco efímero) → 404, nunca 500; el reel no se marca `expired` (GET sin efectos).
 - Compose: `docker-compose` v1.29 (el instalado) no soporta interpolación anidada → prod arma `DATABASE_URL` con `POSTGRES_HOST/PORT/USER/PASSWORD/DB`.
 - Login: si el identificador contiene `@` busca por email, si no por username (usernames no admiten `@` → sin ambigüedad).

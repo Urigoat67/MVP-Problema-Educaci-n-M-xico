@@ -5,11 +5,12 @@ import edge_tts
 from app.config import settings
 
 
-def sintetizar(texto: str, salida: str, voice: str | None = None) -> None:
+def sintetizar(texto: str, salida: str, voice: str | None = None, rate: str = "+0%") -> None:
+    """``rate`` like ``"+15%"`` speeds the voice up (used to fit the reel duration)."""
     voz = voice or settings.edge_tts_voice
 
     async def _run() -> None:
-        comm = edge_tts.Communicate(texto, voz)
+        comm = edge_tts.Communicate(texto, voz, rate=rate)
         await comm.save(salida)
 
     asyncio.run(_run())
