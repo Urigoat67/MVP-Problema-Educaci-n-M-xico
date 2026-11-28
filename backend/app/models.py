@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from enum import Enum
 
@@ -119,12 +120,18 @@ class Reel(Base):
     file_path: Mapped[str | None] = mapped_column(String(300))
     duracion: Mapped[float | None] = mapped_column(Float)
     error: Mapped[str | None] = mapped_column(String(500))
+    # file_path is legacy (pre media_assets); new reels also set it to the object key.
+    media_asset_id: Mapped[str | None] = mapped_column(
+        ForeignKey("media_assets.id", ondelete="SET NULL"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    media_asset: Mapped[MediaAsset | None] = relationship()
 
 
 class AlumnoGrupo(Base):
@@ -140,6 +147,58 @@ class AlumnoGrupo(Base):
     grupo_id: Mapped[int] = mapped_column(
         ForeignKey("grupos.id", ondelete="CASCADE"), index=True
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class MediaCategory(str, Enum):
+    CONTENT_PHOTO = "content_photo"
+    STUDENT_NOTE = "student_note"
+    SUBMISSION_ATTACHMENT = "submission_attachment"
+    REEL_VIDEO = "reel_video"
+
+
+class StorageProvider(str, Enum):
+    LOCAL = "local"
+    S3 = "s3"
+    EXTERNAL_URL = "external_url"
+
+
+class MediaAsset(Base):
+    """Pointer + metadata for a stored file. Never holds the bytes themselves."""
+
+    __tablename__ = "media_assets"
+    __table_args__ = (
+        Index("ix_media_assets_plantel_category", "plantel_id", "category"),
+        Index("ix_media_assets_entity", "entity_type", "entity_id"),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    plantel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("planteles.id", ondelete="CASCADE"), index=True
+    )
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL"), index=True
+    )
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    entity_type: Mapped[str | None] = mapped_column(String(40))
+    entity_id: Mapped[str | None] = mapped_column(String(64))
+    storage_provider: Mapped[str] = mapped_column(
+        String(20), default=StorageProvider.LOCAL.value
+    )
+    bucket: Mapped[str | None] = mapped_column(String(120))
+    # Relative key (local/s3) or the URL itself (external_url). Not unique on
+    # purpose: two teachers may link the same video; uuid keys never collide.
+    object_key: Mapped[str] = mapped_column(String(500), index=True)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(default=0)
+    visibility: Mapped[str] = mapped_column(String(20), default="plantel")
+    title: Mapped[str | None] = mapped_column(String(200))
+    notes_text: Mapped[str | None] = mapped_column(String(1000))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -1,6 +1,6 @@
 from collections.abc import Generator
 
-from sqlalchemy import Engine, create_engine, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect, make_url, text
 from sqlalchemy.schema import CreateColumn
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -11,11 +11,39 @@ class Base(DeclarativeBase):
     pass
 
 
-connect_args = (
-    {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-)
+def normalize_database_url(url: str) -> str:
+    """Force the psycopg 3 driver for ``postgres://`` / ``postgresql://`` URLs.
 
-engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
+    Managed providers usually hand out ``postgres://...``, which SQLAlchemy
+    rejects, and bare ``postgresql://`` would try psycopg2 (not installed).
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def build_engine(url: str) -> Engine:
+    url = normalize_database_url(url)
+    if not url.startswith("sqlite"):
+        # Moderate pool: free Postgres plans allow few connections.
+        return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+
+    sqlite_engine = create_engine(url, connect_args={"check_same_thread": False})
+    is_file = make_url(url).database not in (None, "", ":memory:")
+
+    @event.listens_for(sqlite_engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _record) -> None:
+        cursor = dbapi_conn.cursor()
+        if is_file:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+    return sqlite_engine
+
+
+engine = build_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 

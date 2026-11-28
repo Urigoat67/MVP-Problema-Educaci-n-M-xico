@@ -1,9 +1,11 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, UrlConstraints, computed_field
+from pydantic_core import Url
 
-from app.models import Rol
+from app.config import settings
+from app.models import MediaCategory, Rol
 
 
 class ORMModel(BaseModel):
@@ -160,3 +162,66 @@ class ReelOut(ORMModel):
     created_at: datetime
 
 
+
+# Media ---------------------------------------------------------------------
+MediaVisibility = Literal["private", "plantel", "public"]
+HttpsUrl = Annotated[Url, UrlConstraints(max_length=500, allowed_schemes=["https"])]
+
+
+class MediaMetadata(BaseModel):
+    category: MediaCategory
+    visibility: MediaVisibility = "plantel"
+    entity_type: str | None = Field(default=None, max_length=40)
+    entity_id: str | None = Field(default=None, max_length=64)
+    title: str | None = Field(default=None, max_length=200)
+    notes_text: str | None = Field(default=None, max_length=1000)
+    plantel_id: int | None = None  # honored only for admin
+
+
+class ExternalLinkCreate(MediaMetadata):
+    url: HttpsUrl
+    mime_type: str = Field(default="text/html", max_length=100)
+
+
+class PresignUploadRequest(MediaMetadata):
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(max_length=100)
+    size_bytes: int = Field(gt=0)
+
+
+class MediaAssetOut(ORMModel):
+    id: str
+    plantel_id: int | None
+    owner_id: int | None
+    category: str
+    entity_type: str | None
+    entity_id: str | None
+    storage_provider: str
+    original_filename: str
+    mime_type: str
+    size_bytes: int
+    visibility: str
+    title: str | None
+    notes_text: str | None
+    created_at: datetime
+
+    @computed_field
+    @property
+    def dispatch_url(self) -> str:
+        return f"{settings.api_v1_prefix}/media/{self.id}/file"
+
+
+class PresignUploadOut(BaseModel):
+    asset: MediaAssetOut
+    upload_url: str
+    method: str = "PUT"
+    headers: dict[str, str]
+    expires_in: int
+
+
+class MediaUrlOut(BaseModel):
+    asset_id: str
+    provider: str
+    url: str
+    mime_type: str
+    expires_in: int | None

@@ -39,6 +39,14 @@ def get_reels_user(
     return _user_from_token(token, db)
 
 
+def get_optional_user(
+    token: Annotated[str | None, Depends(optional_oauth2_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Usuario | None:
+    """Authenticated user or ``None`` (caller decides; e.g. signed media URLs)."""
+    return None if token is None else _user_from_token(token, db)
+
+
 def _user_from_token(token: str, db: Session) -> Usuario:
     exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

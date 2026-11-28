@@ -1,15 +1,42 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aula}
+      POSTGRES_USER: ${POSTGRES_USER:-aula}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD para produccion}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   backend:
     build: ./backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: sqlite:////data/aula.db
+      # Postgres externo/administrado: apunta POSTGRES_HOST/PORT a él.
+      # (Fuera de compose basta con DATABASE_URL; postgres:// se normaliza solo.)
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aula}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-postgres}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-aula}
       SECRET_KEY: ${SECRET_KEY:?define SECRET_KEY para produccion}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000"]}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      MEDIA_DIR: /app/media
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_PUBLIC_BASE_URL: ${S3_PUBLIC_BASE_URL:-}
     volumes:
-      - aula-data:/data
+      - aula-media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   frontend:
@@ -24,4 +51,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  aula-data:
+  postgres-data:
+  aula-media:

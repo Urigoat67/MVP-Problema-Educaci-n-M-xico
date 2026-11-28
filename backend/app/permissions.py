@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import AlumnoGrupo, Grupo, Rol, Usuario
+from app.models import AlumnoGrupo, Grupo, MediaAsset, MediaCategory, Rol, Usuario
 
 FORBIDDEN = "No tienes permisos para esta acción."
 OUT_OF_TENANT = "Fuera de tu plantel."
@@ -156,3 +156,70 @@ def get_plantel_member(
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
     return user
+
+
+# Media ---------------------------------------------------------------------
+SHARED_MEDIA = (MediaCategory.CONTENT_PHOTO.value, MediaCategory.REEL_VIDEO.value)
+STUDENT_MEDIA = (
+    MediaCategory.STUDENT_NOTE.value,
+    MediaCategory.SUBMISSION_ATTACHMENT.value,
+)
+_UPLOAD_CATEGORIES = {
+    Rol.ALUMNO.value: frozenset(STUDENT_MEDIA),
+    Rol.DOCENTE.value: frozenset({MediaCategory.CONTENT_PHOTO.value, *STUDENT_MEDIA}),
+    Rol.DIRECTOR.value: frozenset({MediaCategory.CONTENT_PHOTO.value, *STUDENT_MEDIA}),
+}
+
+
+def ensure_can_upload_media(current: Usuario, category: str, visibility: str) -> None:
+    """Admin: any category. Alumno: own notes/attachments, never ``public``."""
+    if is_admin(current):
+        return
+    tenant_id(current)
+    if category not in _UPLOAD_CATEGORIES.get(current.rol, ()):
+        raise forbidden()
+    if current.rol == Rol.ALUMNO.value and visibility == "public":
+        raise forbidden()
+
+
+def visible_media_filter(current: Usuario) -> ColumnElement[bool] | None:
+    """WHERE clause of the media ``current`` may read (``None`` = no limit).
+
+    Director: whole plantel. Docente: own + non-private shared media of the plantel
+    + notes/attachments of students in his groups. Alumno: own + non-private
+    shared media of the plantel.
+    """
+    if is_admin(current):
+        return None
+    plantel_id = tenant_id(current)
+    same_plantel = MediaAsset.plantel_id == plantel_id
+    if current.rol == Rol.DIRECTOR.value:
+        return same_plantel
+    own = MediaAsset.owner_id == current.id
+    shared = and_(
+        MediaAsset.category.in_(SHARED_MEDIA), MediaAsset.visibility != "private"
+    )
+    if current.rol == Rol.DOCENTE.value:
+        students_work = and_(
+            MediaAsset.category.in_(STUDENT_MEDIA),
+            MediaAsset.owner_id.in_(_teacher_student_ids(current)),
+        )
+        return and_(same_plantel, or_(own, shared, students_work))
+    return or_(own, and_(same_plantel, shared))
+
+
+def can_access_media(current: Usuario, asset: MediaAsset, db: Session) -> bool:
+    clause = visible_media_filter(current)
+    if clause is None:
+        return True
+    stmt = select(MediaAsset.id).where(MediaAsset.id == asset.id, clause)
+    return db.scalar(stmt) is not None
+
+
+def ensure_can_delete_media(current: Usuario, asset: MediaAsset) -> None:
+    """Owner, director of the same plantel, or admin."""
+    if is_admin(current) or asset.owner_id == current.id:
+        return
+    ensure_same_plantel(current, asset.plantel_id)
+    if current.rol != Rol.DIRECTOR.value:
+        raise forbidden()

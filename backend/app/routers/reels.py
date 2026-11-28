@@ -1,8 +1,8 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from app.models import Reel, Usuario
 from app.permissions import is_admin, tenant_id
 from app.schemas import ReelCreate, ReelOut
 from app.services.reels import generar_reel
+from app.services.storage import get_storage_backend
 
 router = APIRouter(prefix="/reels", tags=["reels"])
 
@@ -65,17 +66,29 @@ def listar_reels(db: DbSession, current: ReelsUser) -> list[Reel]:
     return list(db.scalars(_visible_reels(current).order_by(Reel.id.desc())).all())
 
 
-@router.get("/{reel_id}/video")
-def ver_video(reel_id: int, db: DbSession, current: ReelsUser) -> FileResponse:
+@router.get("/{reel_id}/video", response_model=None)
+def ver_video(reel_id: int, db: DbSession, current: ReelsUser) -> Response:
     reel = _get_visible_reel(db, current, reel_id)
     if reel.status != "ready" or not reel.file_path:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="El video aún no está listo.",
         )
-    path = Path(reel.file_path)
-    if not path.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Archivo no encontrado.")
+    asset = reel.media_asset
+    if asset is not None and asset.storage_provider != "local":
+        url = get_storage_backend(asset.storage_provider).get_download_url(
+            asset.object_key, filename=asset.original_filename, content_type="video/mp4"
+        )
+        return RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+    if asset is not None:
+        path = get_storage_backend("local").resolve_local_path(asset.object_key)
+    else:  # legacy reel: file_path is a plain filesystem path
+        path = Path(reel.file_path)
+    if path is None or not path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="El video ya no está disponible; vuelve a generarlo.",
+        )
     return FileResponse(path, media_type="video/mp4", filename=f"reel-{reel.id}.mp4")
 
 
