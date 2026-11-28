@@ -14,3 +14,5 @@ backend/.pytest_cache
 backend/tests
 backend/*.db
 **/__pycache__
+
+demos/
