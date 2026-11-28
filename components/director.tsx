@@ -1,5 +1,7 @@
-import { PerformanceDashboard } from './desempeno';
+'use client';
+
+import { SchoolBoard } from './tableros';
 
 export function Director() {
-  return <PerformanceDashboard scope="school" />;
+  return <SchoolBoard source="school" />;
 }

@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
 import { calculate } from '@/lib/calculator';
-import { emptyWork, hintFor, projectionKey, proposalFields, waterExamples, type Evaluation, type Proposal, type Activity, type ProjectionSnapshot, type RoundWork } from '@/lib/classroom';
+import { projectionKey, type Activity, type ProjectionSnapshot, type RoundWork } from '@/lib/classroom';
+import type { Evaluation, Proposal } from '@/lib/types';
+import { emptyProposal, useCatalog } from './catalogo';
 import { EvaluationConversation, evaluationPhases } from './evaluacion-propuesta';
 import { PromptPreview } from './vista-previa-prompt';
 import { Comparison } from './comparacion';
-import { problems } from '@/lib/sample-data';
 
 export function TeacherActivity({ activity, onBack }: { activity: Activity; onBack: () => void }) {
   const [round, setRound] = useState(1);
@@ -14,7 +16,9 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
   const [entries, setEntries] = useState<Record<string, RoundWork>>({});
   const [finished, setFinished] = useState(false);
   const pending = useRef(new Set<string>());
-  const challenge = problems.find(item => item.id === activity.problemId)!;
+  const catalog = useCatalog();
+  const emptyWork: RoundWork = { proposal: catalog ? emptyProposal(catalog) : {}, submitted: false, messages: [] };
+  const challenge = activity.challenge;
   const participant = activity.participants.find(item => item.id === open);
   const selectedKey = `${round}-${open}`;
   const entry = entries[selectedKey] ?? emptyWork;
@@ -52,9 +56,8 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
     catch { /* The comparison remains available on the teacher screen. */ }
   }, [activity.id, payload]);
 
-  const canLoadExample = !entry.submitted && challenge.id === 'agua'
-    && participant && participant.members.length > 0
-    && exampleIndex >= 0 && exampleIndex < waterExamples.length;
+  const example = exampleIndex >= 0 ? challenge.examples[exampleIndex] : undefined;
+  const canLoadExample = !entry.submitted && Boolean(example) && participant && participant.members.length > 0;
 
   function updateEntry(key: string, update: (work: RoundWork) => RoundWork) {
     setEntries(previous => ({ ...previous, [key]: update(previous[key] ?? emptyWork) }));
@@ -71,14 +74,9 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
       ...work, submitted:true, evaluationStartedAt:startedAt, evaluationError:undefined,
     }));
     try {
-      const response = await fetch('/api/evaluar', {
-        method:'POST',
-        headers:{ 'Content-Type':'application/json' },
-        body:JSON.stringify({ problemId:activity.problemId, proposal, guidance:activity.evaluationGuidance }),
+      const result = await api<Evaluation>('/evaluations', {
+        json: { challenge_id: challenge.id, proposal, question: activity.evaluationGuidance },
       });
-      const result = await response.json() as Evaluation | { error: string };
-      if ('error' in result) throw new Error(result.error);
-      if (!response.ok) throw new Error('La evaluación no se completó.');
       const minimumDuration = evaluationPhases[evaluationPhases.length - 1].at + 900;
       await new Promise(resolve => setTimeout(resolve, Math.max(0, startedAt + minimumDuration - Date.now())));
       updateEntry(key, work => ({ ...work, evaluation:result, evaluationStartedAt:undefined }));
@@ -105,7 +103,7 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
     <div className="activity-top row">
       <div className="tool-row"><button type="button" className="quiet" onClick={onBack}>Volver al aula</button>
         {participant && <button type="button" className="quiet" onClick={() => setOpen(undefined)}>Volver al reto</button>}</div>
-      <a className="quiet" href={`/docente/proyectar?reto=${challenge.id}&actividad=${activity.id}`} target="_blank" rel="noopener noreferrer">Proyectar</a>
+      <a className="quiet" href={`/docente/proyectar?reto=${challenge.slug}&actividad=${activity.id}`} target="_blank" rel="noopener noreferrer">Proyectar</a>
     </div>
     <div className="activity-layout">
       <aside className="activity-rail">
@@ -130,7 +128,7 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
         <p className="eyebrow">{activity.group} · {activity.time} · Ronda {round}</p>
         <h1>{participant?.name ?? challenge.title}</h1>
         <details className="challenge-disclosure section" open={!participant}>
-          <summary>{participant ? challenge.title : 'Enunciado del reto'}</summary><p>{challenge.prompt}</p>
+          <summary>{participant ? challenge.title : 'Enunciado del reto'}</summary><p>{challenge.statement}</p>
           {activity.instructions && <p>{activity.instructions}</p>}
         </details>
         {!participant ? <>
@@ -152,11 +150,11 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
                 {canLoadExample && <button className="quiet" onClick={() => {
                   if (Object.values(entry.proposal).some(value => value.trim()) &&
                     !window.confirm('¿Reemplazar el borrador de este equipo con datos de demo?')) return;
-                  changeEntry(work => ({ ...work, proposal:waterExamples[exampleIndex], confirmed:false }));
+                  changeEntry(work => ({ ...work, proposal: { ...emptyWork.proposal, ...example!.proposal }, confirmed:false }));
                 }}>Cargar datos para demo</button>}
               </div>
-              {proposalFields.map(field => <label key={field.key}>{field.label}
-                <textarea rows={3} maxLength={1500} placeholder={field.placeholder} value={entry.proposal[field.key]} readOnly={entry.submitted}
+              {catalog?.criteria.map(field => <label key={field.key}>{field.field}
+                <textarea rows={3} maxLength={1500} placeholder={field.help} value={entry.proposal[field.key] ?? ''} readOnly={entry.submitted}
                   onChange={event => {
                     const value = event.target.value;
                     changeEntry(work => ({ ...work, confirmed:false, proposal: { ...work.proposal, [field.key]: value } }));
@@ -165,7 +163,7 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
               {!entry.confirmed && <button className="action" disabled={!Object.values(entry.proposal).some(value => value.trim())}
                 onClick={() => changeEntry(work => ({ ...work, confirmed:true }))}>Confirmar datos cargados</button>}
               {entry.confirmed && <>
-                <PromptPreview challenge={challenge.prompt} proposal={entry.proposal} guidance={activity.evaluationGuidance} />
+                <PromptPreview challengeId={challenge.id} proposal={entry.proposal} guidance={activity.evaluationGuidance} />
                 <p>Datos confirmados. Vuelve al reto para evaluar esta propuesta.</p>
               </>}
             </section> : <section className="card" aria-label="Propuesta entregada">
@@ -180,18 +178,23 @@ export function TeacherActivity({ activity, onBack }: { activity: Activity; onBa
             </div>}
             </div>
             {activity.aid !== 'none' && <aside className="card assistant">
-              <h2>Asistente</h2><p>Pistas simuladas para orientar al equipo.</p>
+              <h2>Asistente</h2><p>Pistas para orientar al equipo sin darle la respuesta.</p>
               {entry.messages.length > 0 && <div className="stack section" aria-live="polite">{entry.messages.map((message, index) =>
                 <div className="callout" key={index}><strong>{message.question}</strong><p>{message.reply}</p></div>
               )}</div>}
               {!entry.submitted && <>
-                <form className="form section" onSubmit={event => {
+                <form className="form section" onSubmit={async event => {
                   event.preventDefault();
                   const form = event.currentTarget;
                   const question = String(new FormData(form).get('question') ?? '').trim();
                   if (!question) return;
-                  addMessage(question, hintFor(entry.proposal));
                   form.reset();
+                  try {
+                    const { hint } = await api<{ hint: string }>('/evaluations/hint', { json: { proposal: entry.proposal } });
+                    addMessage(question, hint);
+                  } catch (failure) {
+                    addMessage(question, failure instanceof Error ? failure.message : 'No se pudo obtener la pista.');
+                  }
                 }}>
                   <label>Pide una pista<input name="question" required maxLength={500} placeholder="¿Qué deberíamos revisar?" /></label>
                   <button className="action">Consultar</button>

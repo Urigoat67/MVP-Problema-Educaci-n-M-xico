@@ -2,30 +2,30 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import { useApi } from '@/lib/api';
-import type { Catalogo } from '@/lib/tipos';
+import type { Catalog } from '@/lib/types';
 
-const Contexto = createContext<Catalogo | null>(null);
+const CatalogContext = createContext<Catalog | null>(null);
 
-/** Rúbrica, materias, niveles y opciones vienen del backend (`GET /catalogo`). */
-export function CatalogoProvider({ children }: { children: ReactNode }) {
-  const { datos } = useApi<Catalogo>('/catalogo');
-  return <Contexto.Provider value={datos ?? null}>{children}</Contexto.Provider>;
+/** Rubric, subjects, levels and options come from the backend (`GET /catalog`). */
+export function CatalogProvider({ children }: { children: ReactNode }) {
+  const { data } = useApi<Catalog>('/catalog');
+  return <CatalogContext.Provider value={data ?? null}>{children}</CatalogContext.Provider>;
 }
 
-export function useCatalogo() {
-  return useContext(Contexto);
+export function useCatalog() {
+  return useContext(CatalogContext);
 }
 
-export function propuestaVacia(catalogo: Catalogo) {
-  return Object.fromEntries(catalogo.criterios.map(c => [c.clave, '']));
+export function emptyProposal(catalog: Catalog) {
+  return Object.fromEntries(catalog.criteria.map(c => [c.key, '']));
 }
 
-/** Mensaje de carga o error para cualquier consulta al backend. */
-export function Estado({ cargando, error, onReintentar }: { cargando?: boolean; error?: string; onReintentar?: () => void }) {
+/** Loading or error message for any backend query. */
+export function LoadState({ loading, error, onRetry }: { loading?: boolean; error?: string; onRetry?: () => void }) {
   if (error) return <div className="card section" role="alert">
     <p>{error}</p>
-    {onReintentar && <button className="quiet section" onClick={onReintentar}>Reintentar</button>}
+    {onRetry && <button className="quiet section" onClick={onRetry}>Reintentar</button>}
   </div>;
-  if (cargando) return <p className="section" role="status">Cargando…</p>;
+  if (loading) return <p className="section" role="status">Cargando…</p>;
   return null;
 }

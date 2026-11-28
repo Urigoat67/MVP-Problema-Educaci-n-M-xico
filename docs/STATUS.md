@@ -49,7 +49,8 @@ Tests: `cd backend && .venv/bin/pytest -q` → **124** (auth 4, roles 2, reels 5
 - Sin clave LLM, `/evaluations` solo responde las propuestas demo guardadas en el reto (503 en otro caso).
 
 ## Pendiente (MVP fase 1)
-- [ ] Front: tableros de dirección/docente/alumno y flujo de retos consumiendo `/analytics`, `/challenges`, `/evaluations`, `/catalog` (en curso en `feat/analitica-educativa`); retirar `app/api/evaluar` y los datos de `lib/`.
+- [x] Front conectado al API: login real (`/auth/login` + `/auth/me`, token en localStorage), tableros de dirección/docente/alumno (`components/tableros.tsx`, gráficas SVG sin dependencias), banco de retos, roster, evaluación y pistas vía backend. Se retiraron `app/api/evaluar` y los datos de `lib/`. El build del front necesita `NEXT_PUBLIC_API_URL` (build arg del `Dockerfile`).
+- [ ] Validar en el despliegue de Foundathyon: `NEXT_PUBLIC_API_URL` del front, `CORS_ORIGINS` del backend con el dominio del front, `LLM_API_KEY` para evaluar propuestas nuevas.
 - [ ] Probar analítica y seed contra PostgreSQL 16 real (DDL verificado con el dialecto; no hubo Docker en la laptop).
 - [ ] Front: consumir API real (login, `register-school`, `register`, forzar cambio si `must_change_password`, descarga Excel leyendo `X-Import-*`) y mandar token en `/reels` (video: token por query o URL firmada) → luego `REELS_REQUIRE_AUTH=true` en todos lados.
 - [ ] S10–S12.

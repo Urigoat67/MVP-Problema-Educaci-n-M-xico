@@ -1,94 +1,88 @@
 'use client';
 
 import { useState } from 'react';
-import { ReadingChallenge } from './reto-lectura';
-import { readingChallenge } from '@/lib/student-reading';
-import { problems, rankings, subjects, type Subject } from '@/lib/sample-data';
-
-const studentProblems = [...problems, readingChallenge];
+import { useApi } from '@/lib/api';
+import type { Challenge, RankingRow, StudentProfile } from '@/lib/types';
+import { useUser } from './acceso-demo';
+import { LoadState, useCatalog } from './catalogo';
+import { StudentChallenge } from './reto-evaluado';
+import { StudentBoard } from './tableros';
 
 type View = 'Mi tablero' | 'Materias' | 'Retos' | 'Mi avance';
+const views: View[] = ['Mi tablero', 'Materias', 'Retos', 'Mi avance'];
 
 export function Student() {
+  const user = useUser();
+  const catalog = useCatalog();
+  const firstName = user.nombre_completo.split(' ')[0];
   const [view, setView] = useState<View>('Mi tablero');
-  const [subject, setSubject] = useState<Subject | 'Todas'>('Todas');
-  const [category, setCategory] = useState<Subject | 'General'>('General');
-  const [active, setActive] = useState<string>();
-  const [withTutor, setWithTutor] = useState(false);
-  const [done, setDone] = useState<string[]>([]);
-  const readingOpen = active === readingChallenge.id;
-  const current = studentProblems.find(item => item.id === active);
-  const rows = rankings.map(person => ({
-    ...person,
-    points: category === 'General' ? Object.values(person.scores).reduce((a, b) => a + b, 0) : person.scores[category],
-  })).sort((a, b) => b.points - a.points);
-  const myRow = rows.find(person => person.self)!;
-  const place = (points: number) => rows.findIndex(person => person.points === points) + 1;
+  const [subject, setSubject] = useState('Todas');
+  const [rankingSubject, setRankingSubject] = useState('General');
+  const [activeSlug, setActiveSlug] = useState<string>();
+  const [version, setVersion] = useState(0);
 
-  function open(id: string) {
-    setWithTutor(false);
-    setActive(id);
+  const challenges = useApi<Challenge[]>('/challenges');
+  const profile = useApi<StudentProfile>(`/analytics/students/me?v=${version}`);
+  const ranking = useApi<RankingRow[]>(view === 'Mi avance'
+    ? `/analytics/students/me/ranking?v=${version}${rankingSubject === 'General' ? '' : `&subject=${encodeURIComponent(rankingSubject)}`}`
+    : null);
+
+  const done = new Set(profile.data?.completed_challenges ?? []);
+  const active = challenges.data?.find(c => c.slug === activeSlug);
+  const me = ranking.data?.find(r => r.me);
+
+  function card(c: Challenge) {
+    return <article className="card" key={c.id}>
+      <p className="eyebrow">{c.subjects.join(' + ')}</p><h2>{c.title}</h2>
+      <p>{done.has(c.id) ? '✓ Ya lo resolviste' : c.subjects.length > 1 ? 'Reto multidisciplinario' : 'Práctica'}</p>
+      <button className="action" onClick={() => setActiveSlug(c.slug)}>{done.has(c.id) ? 'Volver a practicar' : 'Abrir reto'}</button>
+    </article>;
   }
 
   return <>
     <nav className="tabs" aria-label="Secciones del alumno">
-      {(['Mi tablero', 'Materias', 'Retos', 'Mi avance'] as const).map(item =>
-        <button key={item} aria-pressed={view === item && !current} onClick={() => {setView(item); setActive(undefined);}}>{item}</button>)}
+      {views.map(item => <button key={item} aria-pressed={view === item && !active}
+        onClick={() => { setView(item); setActiveSlug(undefined); }}>{item}</button>)}
     </nav>
-    {current ? <>
-      <button className="quiet" onClick={() => setActive(undefined)}>Volver a {view.toLowerCase()}</button>
-      {!readingOpen && <section className="card section exercise">
-        <p className="eyebrow">{current.subjects.join(' + ')}</p><h1>{current.title}</h1><p>{current.prompt}</p>
-        {current.id !== 'agua' && <div className="tabs" role="group" aria-label="Modo de práctica">
-          <button aria-pressed={!withTutor} onClick={() => setWithTutor(false)}>Practicar por mi cuenta</button>
-          <button aria-pressed={withTutor} onClick={() => setWithTutor(true)}>Practicar con mi tutor</button>
-        </div>}
-        {withTutor && <aside className="callout">Lean la consigna juntos. Pregunta «¿Qué datos tienes?» y deja que Sofía explique su idea.</aside>}
-        {done.includes(current.id) ? <p className="callout" role="status">¡Listo! Completaste el reto en esta sesión.</p> :
-          <form className="form section" key={current.id} onSubmit={event => {
-            event.preventDefault();
-            const answer = new FormData(event.currentTarget).get('answer');
-            if (typeof answer === 'string' && answer.trim()) setDone(previous => [...previous, current.id]);
-          }}>
-            <label>Escribe tu respuesta y cómo la encontraste<textarea name="answer" rows={4} required /></label>
-            <button className="action">{current.id === 'agua' ? 'Entregar respuesta' : 'Completar práctica'}</button>
-          </form>}
-      </section>}
+    {active ? <>
+      <button className="quiet" onClick={() => setActiveSlug(undefined)}>Volver a {view.toLowerCase()}</button>
+      <StudentChallenge key={active.id} challenge={active} firstName={firstName} onEvaluated={() => setVersion(v => v + 1)} />
     </> : view === 'Mi tablero' ? <>
-      <section className="hero"><p className="eyebrow">6.º A</p><h1>¡Hola, Sofía!</h1><p>Tu reto de clase está listo.</p>
-        <button className="action light" onClick={() => open('agua')}>Entrar al reto del agua</button></section>
-      <section className="card row section"><div><p className="eyebrow">Matemáticas + Ciencias · 10:00–10:45</p><h2>El reto del agua</h2></div>
-        <button className="action" onClick={() => open('agua')}>{done.includes('agua') ? 'Ver reto completado' : 'Abrir actividad'}</button></section>
-    </> : view === 'Mi avance' ? <>
-      <h1>Mi avance</h1>
-      <section className="grid two section">
-        <div className="card"><p className="eyebrow">Retos terminados</p><strong className="metric">{3 + done.length}</strong><p>Tu historial de ejemplo y los retos que terminaste en esta sesión.</p></div>
-        <div className="card"><h2>Explicar tus ideas</h2><p>Elige un dato y cuenta cómo lo usaste para llegar a tu respuesta.</p></div>
+      <section className="hero"><p className="eyebrow">{profile.data?.group ?? user.school_name ?? 'Aula de Retos'}</p>
+        <h1>¡Hola, {firstName}!</h1>
+        {profile.data && <p>Vas en nivel <strong>{profile.data.level}</strong>{profile.data.focus_area && <> · hoy toca reforzar {profile.data.focus_area.name.toLowerCase()}</>}.</p>}
+        {profile.data?.suggested_challenge && <button className="action light" onClick={() => setActiveSlug(profile.data!.suggested_challenge!.slug)}>
+          Reto recomendado: {profile.data.suggested_challenge.title}
+        </button>}
       </section>
+      <LoadState loading={profile.loading} error={profile.error} onRetry={profile.reload} />
+      {profile.data && <section className="grid two section">
+        <div className="card"><h2>Mis metas</h2>{profile.data.goals.length ? <ul>{profile.data.goals.map(g => <li key={g}>{g}</li>)}</ul> : <p>Resuelve tu primer reto para recibir metas.</p>}</div>
+        <div className="card"><h2>Consejos para mí</h2>{profile.data.recommendations.length ? <ul>{profile.data.recommendations.map(r => <li key={r}>{r}</li>)}</ul> : <p>Aún no hay consejos.</p>}</div>
+      </section>}
+    </> : view === 'Mi avance' ? <>
+      <StudentBoard key={version} onOpenChallenge={setActiveSlug} />
       <section className="card section">
-        <div className="row"><div><p className="eyebrow">6.º A · Puntos de ejemplo</p><h2>Clasificación de mi grupo</h2></div>
-          <div className="position"><strong>{place(myRow.points)}.º lugar</strong><span>{myRow.points} puntos</span></div></div>
+        <div className="row"><div><p className="eyebrow">{profile.data?.group}</p><h2>Clasificación de mi grupo</h2></div>
+          {me && <div className="position"><strong>{me.position}.º lugar</strong><span>{Math.round(me.points)} puntos</span></div>}</div>
         <div className="tabs" role="group" aria-label="Clasificación por materia">
-          {(['General', ...subjects] as const).map(item => <button key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}
+          {['General', ...(catalog?.subjects ?? [])].map(item => <button key={item} aria-pressed={rankingSubject === item} onClick={() => setRankingSubject(item)}>{item}</button>)}
         </div>
-        <div className="table-wrap"><table><thead><tr><th scope="col">Lugar</th><th scope="col">Nombre</th><th scope="col">Puntos</th></tr></thead>
-          <tbody>{rows.map(person => <tr key={person.name} className={person.self ? 'highlight' : undefined}>
-            <td>{place(person.points)}.º</td><th scope="row">{person.name}{person.self && ' · Tú'}</th><td>{person.points}</td></tr>)}</tbody></table></div>
+        <LoadState loading={ranking.loading} error={ranking.error} />
+        {ranking.data && <div className="table-wrap"><table><thead><tr><th scope="col">Lugar</th><th scope="col">Nombre</th><th scope="col">Puntos</th></tr></thead>
+          <tbody>{ranking.data.map((r, i) => <tr key={i} className={r.me ? 'highlight' : undefined}>
+            <td>{r.position}.º</td><th scope="row">{r.name}{r.me && ' · Tú'}</th><td>{Math.round(r.points)}</td></tr>)}</tbody></table></div>}
+        <p className="grafica-nota">Tus compañeros aparecen solo con sus iniciales.</p>
       </section>
     </> : <>
       <h1>{view === 'Materias' ? 'Mis materias' : 'Elige tu próximo reto'}</h1>
       {view === 'Materias' && <div className="tabs" role="group" aria-label="Filtrar por materia">
-        {(['Todas', ...subjects] as const).map(item => <button key={item} aria-pressed={subject === item} onClick={() => setSubject(item)}>{item}</button>)}
+        {['Todas', ...(catalog?.subjects ?? [])].map(item => <button key={item} aria-pressed={subject === item} onClick={() => setSubject(item)}>{item}</button>)}
       </div>}
-      <div className="grid two section">{studentProblems.filter(item => view === 'Materias'
-        ? subject === 'Todas' || item.subjects.includes(subject) : item.id !== 'agua').map(item => <article className="card" key={item.id}>
-          <p className="eyebrow">{item.subjects.join(' + ')}</p><h2>{item.title}</h2>
-          <p>{item.id === 'agua' ? 'Actividad de clase' : item.subjects.length > 1 ? 'Reto multidisciplinario' : 'Práctica'}</p>
-          <button className="action" onClick={() => open(item.id)}>Abrir reto</button></article>)}</div>
+      <LoadState loading={challenges.loading} error={challenges.error} onRetry={challenges.reload} />
+      <div className="grid two section">{(challenges.data ?? [])
+        .filter(c => view !== 'Materias' || subject === 'Todas' || c.subjects.includes(subject))
+        .map(card)}</div>
     </>}
-    <div hidden={!readingOpen}>
-      <ReadingChallenge onComplete={() => setDone(previous => previous.includes(readingChallenge.id)
-        ? previous : [...previous, readingChallenge.id])} />
-    </div>
   </>;
 }

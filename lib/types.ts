@@ -1,0 +1,131 @@
+// Shapes of the FastAPI responses. No platform data is defined in the frontend.
+
+export type Role = 'admin' | 'director' | 'docente' | 'alumno';
+
+export type User = {
+  id: number;
+  nombre_completo: string;
+  username: string;
+  rol: Role;
+  plantel_id: number | null;
+  school_name: string | null;
+};
+
+export type Criterion = { key: string; name: string; skill: string; max: number; field: string; help: string };
+export type Option = { key: string; name: string };
+
+export type Catalog = {
+  criteria: Criterion[];
+  max_score: number;
+  subjects: string[];
+  levels: { name: string; min: number }[];
+  aids: Option[];
+  modes: string[];
+  current_period: string;
+};
+
+export type Proposal = Record<string, string>;
+
+export type ChallengeSummary = { id: number; slug: string; title: string; subjects: string[] };
+export type Challenge = ChallengeSummary & {
+  reading: string | null;
+  prompt: string;
+  statement: string;
+  examples: { proposal: Proposal; question: string }[];
+};
+
+export type Group = {
+  id: number;
+  nombre: string;
+  grado: string | null;
+  subject: string | null;
+  schedule: string | null;
+  student_count: number;
+};
+export type Student = { id: number; nombre_completo: string };
+
+export type PromptSection = { title: string; text: string };
+
+export type Evaluation = {
+  scores: Record<string, number>;
+  observations: Record<string, string>;
+  strength: string;
+  next_step: string;
+  source: 'ai' | 'demo';
+  result_id?: number | null;
+};
+
+// Analytics -------------------------------------------------------------------
+export type Alert = { type: string; message: string };
+export type PeriodPoint = { period: string; score: number | null; participation: number; delivered: number; assigned: number };
+export type Indicator = { key: string; name: string; current: number | null; initial: number | null };
+export type Risk = 'high' | 'medium' | 'none' | 'no_data';
+
+export type StudentProfile = {
+  student_id: number;
+  name: string;
+  group: string | null;
+  score: number | null;
+  level: string;
+  participation: number;
+  trend: number | null;
+  risk: Risk;
+  periods: PeriodPoint[];
+  subjects: Indicator[];
+  skills: Indicator[];
+  strength: Indicator | null;
+  focus_area: Indicator | null;
+  focus_subject: string | null;
+  alerts: Alert[];
+  recommendations: string[];
+  goals: string[];
+  suggested_challenge: ChallengeSummary | null;
+  completed_challenges: number[];
+};
+
+export type StudentRow = {
+  student_id: number;
+  name: string;
+  group_id: number;
+  group: string;
+  score: number | null;
+  level: string;
+  participation: number;
+  trend: number | null;
+  risk: Risk;
+  focus_area: string | null;
+  alerts: Alert[];
+};
+
+export type GroupSummary = {
+  group_id: number;
+  name: string;
+  grade: string | null;
+  teacher: string | null;
+  students: number;
+  score: number | null;
+  level: string;
+  participation: number;
+  trend: number | null;
+  at_risk: number;
+};
+
+export type Overview = {
+  title: string;
+  students: number;
+  score: number | null;
+  level: string;
+  participation: number;
+  trend: number | null;
+  at_risk: number;
+  level_distribution: Record<string, number>;
+  periods: PeriodPoint[];
+  subjects: Indicator[];
+  skills: Indicator[];
+  strategy: string | null;
+  note: string;
+};
+export type GroupDashboard = Overview & { group: GroupSummary; rows: StudentRow[] };
+export type SchoolDashboard = Overview & { groups: GroupSummary[]; priority: StudentRow[] };
+
+export type RankingRow = { position: number; name: string; points: number; me: boolean };

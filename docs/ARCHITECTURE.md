@@ -7,12 +7,13 @@
     │
     ▼
  Next.js 16 (:3000)  app/ components/ lib/
-    │   ├─ /api/evaluar (Route Handler) ──► OpenAI Responses API
-    │   └─ /reels page ──fetch──┐            (resto del front: datos ficticios)
+    │   ├─ portales docente/alumno/dirección ──fetch (Bearer)──┐  sin datos locales:
+    │   └─ /reels page ──fetch──────────────────────────────┤  todo sale del API
+    │                                                       │  (NEXT_PUBLIC_API_URL)
     ▼                           ▼
  FastAPI (:8000)  backend/app/main.py   prefix /api/v1
     ├─ routers/ auth · users · planteles · grupos · reels · media · challenges · evaluations · results · analytics
-    ├─ services/analytics.py (pandas: perfiles, tableros, alertas) · services/evaluation.py (LLM + rúbrica) · catalog.py
+    ├─ services/analytics.py (pandas: perfiles, tableros, alertas) · services/evaluation.py (LLM + rúbrica, reemplaza /api/evaluar) · catalog.py
     ├─ permissions.py (RBAC + tenant, ÚNICO lugar de reglas)   deps.py (JWT → Usuario, require_roles)
     ├─ security.py (bcrypt, PyJWT)
     ├─ services/credentials.py (join_code, password temporal, username único, hash paralelo)

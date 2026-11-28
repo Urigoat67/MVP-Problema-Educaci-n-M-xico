@@ -148,3 +148,44 @@ progress{width:100%;accent-color:var(--accent)}
 .prompt-preview-body{display:grid;gap:.75rem;border:1px solid var(--line);border-radius:.85rem;padding:1rem;background:var(--tint)}
 .prompt-preview-body h4{margin:0;font-size:.9rem;color:var(--accent)}
 .prompt-preview-body p{margin-top:.25rem;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Analítica: indicadores, insignias de riesgo y gráficas */
+:root{--viz-1:#5536b7;--viz-grid:#e8e2f2;--lvl-0:#ddd2fa;--lvl-1:#ab8fec;--lvl-2:#7552d4;--lvl-3:#40238f;--lvl-sd:#c9c4d1}
+.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.four{grid-template-columns:1fr}}
+.kpi .metric{font-size:clamp(1.5rem,3vw,2.2rem);color:var(--ink)}
+.demo-session{align-items:center;gap:.75rem;color:var(--muted)}
+.riesgo{display:inline-flex;gap:.3rem;align-items:center;border-radius:999px;padding:.12rem .55rem;font-size:.83rem;font-weight:750;white-space:nowrap}
+.riesgo-high{background:#fde8e7;color:#9f1d14}
+.riesgo-medium{background:#fdf0d5;color:#7a4b00}
+.riesgo-none{background:#e6f4ea;color:#1f6b3a}
+.riesgo-no_data{background:#efedf2;color:var(--muted)}
+.alertas{white-space:normal;min-width:16rem;font-size:.9rem;color:var(--muted)}
+.grafica{margin:0}
+.grafica figcaption{font-weight:800;margin-bottom:.5rem}
+.grafica-scroll{overflow-x:auto}
+.grafica svg{width:100%;min-width:320px;height:auto;display:block}
+.grafica .grid{stroke:var(--viz-grid);stroke-width:1}
+.grafica .eje{fill:var(--muted);font-size:11px}
+.grafica .valor{fill:var(--ink);font-size:12px;font-weight:700}
+.grafica .linea{fill:none;stroke:var(--viz-1);stroke-width:2;stroke-linejoin:round}
+.grafica .punto circle{fill:var(--viz-1);stroke:white;stroke-width:2}
+.grafica .punto .hit{fill:transparent}
+.grafica .punto:hover .hit,.grafica .punto:focus .hit{fill:var(--tint)}
+.grafica-nota{font-size:.85rem;margin-top:.5rem;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.barras{list-style:none;margin:0;padding:0;display:grid;gap:.55rem}
+.barras li{display:grid;grid-template-columns:minmax(7rem,1.2fr) 2fr 2.5rem;gap:.6rem;align-items:center}
+.barra-nombre{font-size:.92rem}
+.barra-pista{position:relative;height:.7rem;background:var(--viz-grid);border-radius:4px}
+.barra-valor{position:absolute;inset:0 auto 0 0;background:var(--viz-1);border-radius:0 4px 4px 0}
+.barra-inicial,.marca-inicial{width:2px;height:1.1rem;background:var(--ink)}
+.barra-inicial{position:absolute;top:-.2rem}
+.marca-inicial{display:inline-block;height:.8rem}
+.barra-numero{font-weight:750;text-align:right}
+.distribucion{display:flex;gap:2px;height:1.4rem;border-radius:4px;overflow:hidden}
+.distribucion span{min-width:4px}
+.leyenda{list-style:none;padding:0;margin:.6rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem;font-size:.9rem}
+.leyenda li{display:flex;align-items:center;gap:.35rem}
+.muestra{width:.8rem;height:.8rem;border-radius:3px;display:inline-block}
+.nivel-0{background:var(--lvl-0)}.nivel-1{background:var(--lvl-1)}.nivel-2{background:var(--lvl-2)}.nivel-3{background:var(--lvl-3)}.nivel-sd{background:var(--lvl-sd)}
+@media(max-width:520px){.barras li{grid-template-columns:1fr 2.5rem}.barra-pista{grid-column:1/-1;grid-row:2}}
