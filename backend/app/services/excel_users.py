@@ -121,18 +121,29 @@ def _cell_text(value: Any) -> str:
 
 
 # Template ------------------------------------------------------------------
-def build_template() -> bytes:
+ROLE_HEADERS = tuple(h for h in IMPORT_HEADERS if h != "rol")
+_ROLE_EXAMPLES = {
+    "docente": [("Laura Gómez Ruiz", "5° A", "5°", "laura.gomez@escuela.mx")],
+    "alumno": [("Sofía Méndez López", "5° A", "5°", ""), ("Diego Ramírez Soto", "5° A", "5°", "")],
+}
+
+
+def build_template(role: str | None = None) -> bytes:
+    """Generic template, or a single-role one (no ``rol`` column) for ``role``."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Usuarios"
-    _write_table(
-        ws,
-        IMPORT_HEADERS,
-        [
-            ("Laura Gómez Ruiz", "docente", "5° A", "5°", "laura.gomez@escuela.mx"),
-            ("Sofía Méndez López", "alumno", "5° A", "5°", ""),
-        ],
-    )
+    if role:
+        _write_table(ws, ROLE_HEADERS, _ROLE_EXAMPLES[role])
+    else:
+        _write_table(
+            ws,
+            IMPORT_HEADERS,
+            [
+                ("Laura Gómez Ruiz", "docente", "5° A", "5°", "laura.gomez@escuela.mx"),
+                ("Sofía Méndez López", "alumno", "5° A", "5°", ""),
+            ],
+        )
     _write_key_values(
         wb.create_sheet("Instrucciones"),
         [
@@ -169,8 +180,13 @@ def build_template() -> bytes:
 
 
 # Import --------------------------------------------------------------------
-def read_import_rows(content: bytes) -> list[tuple[int, dict[str, str]]]:
-    """Return ``(excel_row_number, values)`` for every non-empty data row."""
+def read_import_rows(
+    content: bytes, default_role: str | None = None
+) -> list[tuple[int, dict[str, str]]]:
+    """Return ``(excel_row_number, values)`` for every non-empty data row.
+
+    With ``default_role`` the ``rol`` column is optional and every row gets that role.
+    """
     try:
         wb = load_workbook(BytesIO(content), read_only=True, data_only=True)
     except Exception as exc:  # openpyxl raises many types for corrupt files
@@ -179,7 +195,8 @@ def read_import_rows(content: bytes) -> list[tuple[int, dict[str, str]]]:
         ws = wb["Usuarios"] if "Usuarios" in wb.sheetnames else wb.active
         rows = ws.iter_rows(values_only=True)
         header = [_cell_text(v).lower() for v in next(rows, ())]
-        missing = [h for h in REQUIRED_HEADERS if h not in header]
+        required = ("nombre_completo",) if default_role else REQUIRED_HEADERS
+        missing = [h for h in required if h not in header]
         if missing:
             raise ExcelImportError(f"Faltan columnas obligatorias: {', '.join(missing)}.")
         positions = {name: header.index(name) for name in IMPORT_HEADERS if name in header}
@@ -194,6 +211,8 @@ def read_import_rows(content: bytes) -> list[tuple[int, dict[str, str]]]:
                 continue
             if len(parsed) >= MAX_ROWS:
                 raise ExcelImportError(f"El archivo supera el máximo de {MAX_ROWS} filas.")
+            if default_role:
+                row["rol"] = default_role
             parsed.append((number, row))
         return parsed
     finally:

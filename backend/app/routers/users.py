@@ -1,5 +1,5 @@
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile, status
 from sqlalchemy import func, select
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 DbSession = Annotated[Session, Depends(get_db)]
 AdminOrDirector = Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR))]
 Staff = Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR, Rol.DOCENTE))]
+ImportRole = Literal["alumno", "docente"]
 
 
 def _get_user(db: Session, user_id: int) -> Usuario:
@@ -125,8 +126,12 @@ def crear_usuario(payload: UserCreate, db: DbSession, current: AdminOrDirector) 
 
 # Excel (declared before /{user_id} so the static paths win) -----------------
 @router.get("/excel-template")
-def descargar_plantilla(current: AdminOrDirector) -> Response:
-    return _xlsx_response(excel_users.build_template(), "plantilla_usuarios_aula.xlsx")
+def descargar_plantilla(current: AdminOrDirector, rol: ImportRole | None = None) -> Response:
+    """``?rol=alumno|docente``: template for that role only (no ``rol`` column)."""
+    name = {"alumno": "plantilla_alumnos.xlsx", "docente": "plantilla_profesores.xlsx"}.get(
+        rol or "", "plantilla_usuarios_aula.xlsx"
+    )
+    return _xlsx_response(excel_users.build_template(rol), name)
 
 
 @router.post("/import-excel")
@@ -135,8 +140,12 @@ def importar_excel(
     db: DbSession,
     current: AdminOrDirector,
     plantel_id: int | None = None,
+    rol: ImportRole | None = None,
 ) -> Response:
-    """Bulk create docentes/alumnos; returns the credentials workbook."""
+    """Bulk create docentes/alumnos; returns the credentials workbook.
+
+    ``?rol=alumno|docente`` forces that role on every row (single-role templates).
+    """
     target_id = scope_plantel_id(current, plantel_id)
     if target_id is None:
         raise HTTPException(
@@ -156,7 +165,7 @@ def importar_excel(
             detail="El archivo supera el máximo de 5 MB.",
         )
     try:
-        rows = excel_users.read_import_rows(content)
+        rows = excel_users.read_import_rows(content, default_role=rol)
     except excel_users.ExcelImportError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 

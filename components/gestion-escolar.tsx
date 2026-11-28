@@ -5,6 +5,7 @@ import { api, type AuthUser } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import type { Group } from '@/lib/types';
 import { useAuth } from './auth-provider';
+import { ExcelUpload, RosterDownload } from './carga-excel';
 import { LoadState, useCatalog } from './catalogo';
 
 /** Director: create groups and assign their teacher (POST/PATCH /grupos). */
@@ -55,7 +56,15 @@ export function SchoolManagement() {
     }
   }
 
-  return <div className="grid two section">
+  const refresh = () => { groups.reload(); teachers.reload(); };
+
+  return <>
+  <div className="grid two section">
+    <ExcelUpload role="alumno" onImported={refresh} />
+    <ExcelUpload role="docente" onImported={refresh} />
+  </div>
+  <RosterDownload />
+  <div className="grid two section">
     <form className="card form" onSubmit={createGroup}>
       <h2>Crear grupo</h2>
       <div className="grid two">
@@ -94,5 +103,6 @@ export function SchoolManagement() {
       </table></div>}
       {teachers.data?.length === 0 && <p className="hint section">No hay docentes. Compárteles el código de tu escuela para que se registren.</p>}
     </section>
-  </div>;
+  </div>
+  </>;
 }

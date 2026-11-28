@@ -258,3 +258,32 @@ def test_reset_masivo_de_passwords(client, admin, schools):
     )
     assert r.status_code == 200
     assert "credenciales_restablecidas_global.xlsx" in r.headers["content-disposition"]
+
+
+def test_plantillas_y_carga_por_rol(client, schools):
+    school, _ = schools
+    director = auth_headers(school["director_token"])
+    for rol, filename in (("alumno", "plantilla_alumnos.xlsx"), ("docente", "plantilla_profesores.xlsx")):
+        r = client.get(f"/api/v1/users/excel-template?rol={rol}", headers=director)
+        assert r.status_code == 200 and filename in r.headers["content-disposition"]
+        header = list(read_sheet(r.content, "Usuarios")[0])
+        assert header == ["nombre_completo", "grupo", "grado", "email"]
+    assert client.get("/api/v1/users/excel-template?rol=director", headers=director).status_code == 422
+
+    headers = ["nombre_completo", "grupo", "grado", "email"]
+    alumnos = make_xlsx([["Ana Ruiz Paz", "3° B", "3°", ""], ["Luis Soto Gil", "3° B", "3°", ""]], headers)
+    r = _upload(client, school["director_token"], alumnos, rol="alumno")
+    assert r.status_code == 200, r.text
+    assert r.headers["x-import-created"] == "2" and r.headers["x-import-errors"] == "0"
+    profes = make_xlsx([["Marta Lara Vega", "3° B", "", "marta.lara@escuela.mx"]], headers)
+    r = _upload(client, school["director_token"], profes, rol="docente")
+    assert r.headers["x-import-created"] == "1"
+
+    grupos = client.get("/api/v1/grupos", headers=director).json()
+    grupo = next(g for g in grupos if g["nombre"] == "3° B")
+    assert grupo["student_count"] == 2
+    docentes = client.get("/api/v1/users?rol=docente", headers=director).json()
+    marta = next(d for d in docentes if d["nombre_completo"] == "Marta Lara Vega")
+    assert grupo["docente_id"] == marta["id"]
+    # without ?rol the generic template still requires the rol column
+    assert _upload(client, school["director_token"], alumnos).status_code == 400
