@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import Usuario
-from app.schemas import Token, UserOut
+from app.schemas import MeOut, Token
 from app.security import create_access_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -38,6 +38,8 @@ def login(
     return Token(access_token=token)
 
 
-@router.get("/me", response_model=UserOut)
-def me(current: Annotated[Usuario, Depends(get_current_user)]) -> Usuario:
-    return current
+@router.get("/me", response_model=MeOut)
+def me(current: Annotated[Usuario, Depends(get_current_user)]) -> MeOut:
+    return MeOut.model_validate(current).model_copy(
+        update={"plantel_nombre": current.plantel.nombre if current.plantel else None}
+    )

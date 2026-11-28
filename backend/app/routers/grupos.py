@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.deps import require_roles
 from app.models import AlumnoGrupo, Grupo, Plantel, Rol, Usuario
-from app.schemas import GrupoCreate, GrupoOut, GrupoUpdate
+from app.acceso import obtener_grupo_visible
+from app.schemas import AlumnoOut, GrupoCreate, GrupoOut, GrupoUpdate
 
 router = APIRouter(prefix="/grupos", tags=["grupos"])
 
@@ -21,8 +22,11 @@ def listar_grupos(
     db: Annotated[Session, Depends(get_db)],
     current: Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR, Rol.DOCENTE))],
     plantel_id: int | None = None,
+    mios: bool = False,
 ) -> list[Grupo]:
-    stmt = select(Grupo)
+    stmt = select(Grupo).order_by(Grupo.grado, Grupo.nombre)
+    if mios:
+        stmt = stmt.where(Grupo.docente_id == current.id)
     if _es_admin(current):
         if plantel_id is not None:
             stmt = stmt.where(Grupo.plantel_id == plantel_id)
@@ -57,6 +61,8 @@ def crear_grupo(
         docente_id=payload.docente_id,
         nombre=payload.nombre,
         grado=payload.grado,
+        materia=payload.materia,
+        horario=payload.horario,
     )
     db.add(grupo)
     db.commit()
@@ -76,6 +82,17 @@ def obtener_grupo(
     if not _es_admin(current) and grupo.plantel_id != current.plantel_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Fuera de tu plantel.")
     return grupo
+
+
+@router.get("/{grupo_id}/alumnos", response_model=list[AlumnoOut])
+def listar_alumnos(
+    grupo_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current: Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR, Rol.DOCENTE))],
+) -> list[Usuario]:
+    """Lista del grupo: solo para quien imparte el grupo o dirige el plantel."""
+    grupo = obtener_grupo_visible(db, current, grupo_id)
+    return sorted((a for a in grupo.alumnos if a.activo), key=lambda a: a.nombre_completo)
 
 
 @router.patch("/{grupo_id}", response_model=GrupoOut)
