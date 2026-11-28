@@ -8,12 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import get_db, init_db, startup_lock
+from app.db import SessionLocal, get_db, init_db, startup_lock
+from app.models import Reel
 from app.routers import (
     analytics,
     auth,
@@ -31,6 +32,22 @@ from app.routers import (
 from app.services.storage import get_storage_backend
 
 
+def release_interrupted_reels() -> int:
+    """Reels render inside this process: after a restart nobody is rendering them.
+
+    Mark the ones left as pending/processing as failed so the UI offers
+    "Intentar de nuevo" right away instead of waiting forever.
+    """
+    with SessionLocal() as db:
+        result = db.execute(
+            update(Reel)
+            .where(Reel.status.in_(("pending", "processing")))
+            .values(status="error", error="La generación se interrumpió por un reinicio del servidor.")
+        )
+        db.commit()
+        return result.rowcount or 0
+
+
 def bootstrap() -> None:
     """Create schema and seed demo data, safe when several replicas start at once."""
     from app.seed import seed
@@ -43,6 +60,7 @@ def bootstrap() -> None:
             # A peer without the lock (older image) won the race: its rows exist now.
             init_db()
             seed()
+        release_interrupted_reels()
 
 
 @asynccontextmanager
