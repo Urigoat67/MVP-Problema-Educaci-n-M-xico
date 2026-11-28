@@ -2,8 +2,15 @@ node_modules
 .next
 out
 .git
-backend
 *.md
-.env*
 .gitignore
 .dockerignore
+.env.*
+!.env.example
+backend/.venv
+backend/media
+backend/.env
+backend/.pytest_cache
+backend/tests
+backend/*.db
+**/__pycache__
