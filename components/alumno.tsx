@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import { useApi } from '@/lib/use-api';
-import type { Challenge, RankingRow, StudentProfile } from '@/lib/types';
+import type { Challenge, Group, RankingRow, StudentProfile } from '@/lib/types';
 import { useAuth } from './auth-provider';
 import { LoadState, useCatalog } from './catalogo';
+import { ClassPanel } from './clase-panel';
 import { StudentChallenge } from './reto-evaluado';
 import { StudentBoard } from './tableros';
 
-type View = 'Mi tablero' | 'Materias' | 'Retos' | 'Mi avance';
-const views: View[] = ['Mi tablero', 'Materias', 'Retos', 'Mi avance'];
+type View = 'Mi tablero' | 'Mis clases' | 'Materias' | 'Retos' | 'Mi avance';
+const views: View[] = ['Mi tablero', 'Mis clases', 'Materias', 'Retos', 'Mi avance'];
 
 export function Student() {
   const user = useAuth().user!;
@@ -22,6 +23,7 @@ export function Student() {
   const [version, setVersion] = useState(0);
 
   const challenges = useApi<Challenge[]>('/challenges');
+  const groups = useApi<Group[]>(view === 'Mis clases' && user.plantel_id !== null ? '/grupos' : null);
   const profile = useApi<StudentProfile>(`/analytics/students/me?v=${version}`);
   const ranking = useApi<RankingRow[]>(view === 'Mi avance'
     ? `/analytics/students/me/ranking?v=${version}${rankingSubject === 'General' ? '' : `&subject=${encodeURIComponent(rankingSubject)}`}`
@@ -60,6 +62,13 @@ export function Student() {
         <div className="card"><h2>Mis metas</h2>{profile.data.goals.length ? <ul>{profile.data.goals.map(g => <li key={g}>{g}</li>)}</ul> : <p>Resuelve tu primer reto para recibir metas.</p>}</div>
         <div className="card"><h2>Consejos para mí</h2>{profile.data.recommendations.length ? <ul>{profile.data.recommendations.map(r => <li key={r}>{r}</li>)}</ul> : <p>Aún no hay consejos.</p>}</div>
       </section>}
+    </> : view === 'Mis clases' ? <>
+      <h1>Mis clases</h1>
+      <p>Videos y lecciones de cada clase. Puedes volver a verlos cuando quieras.</p>
+      {user.plantel_id === null && <p className="card section">Únete a una escuela para ver las clases y lecciones de tu grupo.</p>}
+      <LoadState loading={groups.loading} error={groups.error} onRetry={groups.reload} />
+      {groups.data?.length === 0 && <p className="section">Aún no estás inscrito en ningún grupo.</p>}
+      <div className="stack section">{groups.data?.map(g => <div className="card" key={g.id}><ClassPanel group={g} /></div>)}</div>
     </> : view === 'Mi avance' ? <>
       <StudentBoard key={version} onOpenChallenge={setActiveSlug} />
       <section className="card section">

@@ -441,3 +441,36 @@ class RankingRow(BaseModel):
     name: str
     points: float
     me: bool
+
+
+# Lessons and illustrative videos ---------------------------------------------
+class LessonCreate(BaseModel):
+    group_id: int
+    title: str = Field(min_length=1, max_length=120)
+    topic: str = Field(min_length=3, max_length=200)
+    summary: str | None = Field(default=None, max_length=2000)
+    level: str = Field(default="primaria", pattern=r"^(primaria|secundaria)$")
+
+
+class LessonOut(ORMModel):
+    id: int
+    group_id: int
+    title: str
+    topic: str
+    summary: str | None
+    level: str
+    created_at: datetime
+
+
+class ContentVideoOut(BaseModel):
+    content_type: str
+    content_id: int
+    title: str
+    # none | pending | processing | ready | error | stale | expired
+    status: str
+    can_regenerate: bool
+    video_title: str | None = None
+    duration: float | None = None
+    error: str | None = None
+    # Signed, short-lived URL (works in <video src> without Authorization header).
+    video_url: str | None = None

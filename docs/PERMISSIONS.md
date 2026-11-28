@@ -42,6 +42,11 @@ Leyenda: ✅ todo · 🏫 solo su plantel · 👥 solo sus grupos/alumnos · �
 | `POST /evaluations*` | ✅ | ✅ | ✅ | ✅ | alumno: guarda resultado en su primer grupo activo **de su plantel** |
 | `POST /results` | ✅ | 🏫 | 👥 | ❌ | `ensure_can_manage_group` + `get_plantel_member(ALUMNO)` + inscrito en el grupo (400) |
 | `GET /results` | ✅ | 🏫 | 👥 | 👤 (forzado a sí mismo) | `ensure_can_view_user` / `ensure_can_view_group` |
+| `GET /lessons` | ✅ | 🏫 | 👥 | 👤 (sus grupos; sin escuela → `[]`) | `visible_groups_filter` |
+| `POST`/`DELETE /lessons` | ✅ | 🏫 | 👥 | ❌ | `ensure_can_manage_group` |
+| `GET`/`POST /videos/challenge/{id}` | ✅ | ✅ | ✅ | ✅ (incluye sin escuela) | reto activo; generar = solo si no existe/está roto |
+| `GET`/`POST /videos/{group\|lesson}/{id}` | ✅ | 🏫 | 👥 | 👤 inscrito | `ensure_can_view_group` del grupo (de la lección) |
+| `POST /videos/...?regenerate=true` | ✅ | 🏫 | 👥 (sus grupos; retos: cualquier docente con plantel) | ❌ | `ensure_can_regenerate` |
 | `GET /analytics/students/me*` | ❌ | ❌ | ❌ | 👤 | ranking: compañeros solo con iniciales |
 | `GET /analytics/students/{id}` | ✅ | 🏫 | 👥 | ❌ | `ensure_can_view_user` |
 | `GET /analytics/groups/{id}` | ✅ | 🏫 | 👥 | ❌ | `ensure_can_view_group` |

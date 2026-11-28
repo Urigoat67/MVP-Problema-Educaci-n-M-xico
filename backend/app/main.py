@@ -12,7 +12,20 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db, init_db
-from app.routers import analytics, auth, challenges, evaluations, grupos, media, planteles, reels, results, users
+from app.routers import (
+    analytics,
+    auth,
+    challenges,
+    evaluations,
+    grupos,
+    lessons,
+    media,
+    planteles,
+    reels,
+    results,
+    users,
+    videos,
+)
 from app.services.storage import get_storage_backend
 
 
@@ -90,3 +103,5 @@ app.include_router(challenges.router, prefix=api_prefix)
 app.include_router(evaluations.router, prefix=api_prefix)
 app.include_router(results.router, prefix=api_prefix)
 app.include_router(analytics.router, prefix=api_prefix)
+app.include_router(lessons.router, prefix=api_prefix)
+app.include_router(videos.router, prefix=api_prefix)

@@ -6,9 +6,11 @@ import type { Activity } from '@/lib/classroom';
 import type { Challenge, Group, Student } from '@/lib/types';
 import { LoadState, useCatalog } from './catalogo';
 import { TeacherActivity } from './actividad-docente';
+import { ClassPanel } from './clase-panel';
+import { IllustrativeVideo } from './video-ilustrativo';
 import { SchoolBoard } from './tableros';
 
-type View = 'classes' | 'bank' | 'prepare' | 'activity' | 'performance';
+type View = 'classes' | 'class' | 'bank' | 'prepare' | 'activity' | 'performance';
 
 export function Teacher() {
   const catalog = useCatalog();
@@ -80,8 +82,15 @@ export function Teacher() {
         <div className="stack">{groups.data?.map(g =>
           <article className="card row" key={g.id}><div><p className="eyebrow">{g.schedule ?? 'Sin horario'} · {g.nombre}</p>
             <h2>{g.subject ?? 'Clase sin materia'}</h2><p>{g.student_count} alumnos</p></div>
-            <button className="action" onClick={() => { changeGroup(g.id); setView('prepare'); }}>Preparar actividad</button></article>
+            <div className="tool-row">
+              <button className="quiet" onClick={() => { changeGroup(g.id); setView('class'); }}>Lecciones y videos</button>
+              <button className="action" onClick={() => { changeGroup(g.id); setView('prepare'); }}>Preparar actividad</button>
+            </div></article>
         )}</div>
+      </>}
+      {view === 'class' && group && <>
+        <button className="quiet" onClick={() => setView('classes')}>Volver a mis clases</button>
+        <div className="section"><ClassPanel key={group.id} group={group} manage /></div>
       </>}
       {view === 'bank' && <>
         <LoadState loading={challenges.loading} error={challenges.error} onRetry={challenges.reload} />
@@ -130,7 +139,8 @@ export function Teacher() {
             <button className="action" disabled={roster.loading}>Iniciar reto</button>
             {error && <p role="alert">{error}</p>}
           </form>
-          <aside className="card"><p className="eyebrow">{challenge.subjects.join(' + ')}</p><h2>{challenge.title}</h2><p>{challenge.statement}</p></aside>
+          <aside className="card"><p className="eyebrow">{challenge.subjects.join(' + ')}</p><h2>{challenge.title}</h2><p>{challenge.statement}</p>
+            <IllustrativeVideo key={challenge.id} type="challenge" id={challenge.id} compact /></aside>
         </div>)}
     </>}
     {activity && <div hidden={view !== 'activity'}>

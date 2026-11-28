@@ -159,3 +159,20 @@ LAST_NAMES = ["Navarro", "Campos", "Medina", "Romero", "Salas", "Silva", "Ortiz"
 STUDENTS_PER_GROUP = 20
 # alumno.demo (created by app.seed) is enrolled here and gets a fixed profile.
 DEMO_STUDENT_GROUP = "5A"
+
+
+# Lessons per class subject: (title, topic for the illustrative video).
+LESSONS = {
+    "Matemáticas": [
+        ("Fracciones equivalentes", "Qué son las fracciones equivalentes y cómo encontrarlas con dibujos"),
+        ("Porcentajes en la vida diaria", "Cómo calcular un porcentaje con ejemplos de descuentos y ahorro"),
+    ],
+    "Ciencias": [
+        ("El ciclo del agua", "Cómo el agua se evapora, se condensa y vuelve a caer como lluvia"),
+        ("Las plantas y la luz", "Por qué las plantas necesitan luz para crecer: la fotosíntesis"),
+    ],
+    "Lengua": [
+        ("Idea principal de un texto", "Cómo encontrar la idea principal de un texto paso a paso"),
+        ("Argumentar con razones", "Cómo dar razones para defender una opinión"),
+    ],
+}

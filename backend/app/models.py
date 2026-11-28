@@ -274,3 +274,48 @@ class ChallengeResult(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class Lesson(Base):
+    """Lesson of a class (group). ``topic`` drives its illustrative video."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("grupos.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    topic: Mapped[str] = mapped_column(String(200))
+    summary: Mapped[str | None] = mapped_column(Text)
+    level: Mapped[str] = mapped_column(String(20), default="primaria")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ContentVideo(Base):
+    """Illustrative video of a challenge, class (group) or lesson.
+
+    One row per content item: the reel is generated once and reused by every
+    student. ``reel_id`` only changes when the video is regenerated.
+    """
+
+    __tablename__ = "content_videos"
+    __table_args__ = (
+        UniqueConstraint("content_type", "content_id", name="uq_content_videos_content"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(20))  # challenge | group | lesson
+    content_id: Mapped[int] = mapped_column(Integer)
+    reel_id: Mapped[int | None] = mapped_column(ForeignKey("reels.id", ondelete="SET NULL"))
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    reel: Mapped[Reel | None] = relationship()

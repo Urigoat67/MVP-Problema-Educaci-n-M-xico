@@ -218,3 +218,10 @@ progress{width:100%;accent-color:var(--accent)}
 .muestra{width:.8rem;height:.8rem;border-radius:3px;display:inline-block}
 .nivel-0{background:var(--lvl-0)}.nivel-1{background:var(--lvl-1)}.nivel-2{background:var(--lvl-2)}.nivel-3{background:var(--lvl-3)}.nivel-sd{background:var(--lvl-sd)}
 @media(max-width:520px){.barras li{grid-template-columns:1fr 2.5rem}.barra-pista{grid-column:1/-1;grid-row:2}}
+/* Videos ilustrativos (reels guardados por reto, clase y lección) */
+.video-box h3{margin:.2rem 0 .6rem}
+.video-box.compact{margin-top:.8rem}
+.video-player{display:block;width:100%;max-width:360px;aspect-ratio:9/16;background:#000;border-radius:1rem}
+.lesson{border:1px solid var(--line);border-radius:.75rem;padding:.7rem .9rem;background:white}
+.lesson summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
+.lesson summary .eyebrow{margin:0;font-weight:600;color:var(--muted)}

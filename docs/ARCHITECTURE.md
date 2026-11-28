@@ -40,6 +40,9 @@
 | `challenges` | id, slug (unique), title, subjects (JSON), reading (null), prompt, examples (JSON: propuesta demo + evaluación), active | banco global de retos |
 | `challenge_results` | id, student_id (FK CASCADE), group_id (FK CASCADE), challenge_id (FK SET NULL), challenge_title, subject, period, recorded_at, delivered, understanding/data/strategy/conclusion (int null), source (`teacher\|ai\|demo`), recorded_by (FK SET NULL) | idx `(group_id, period)`; plantel vía grupo |
 
+| `lessons` | id, group_id (FK CASCADE), title, topic, summary (null), level, created_by (FK SET NULL), active | lección de una clase |
+| `content_videos` | id, content_type (`challenge\|group\|lesson`), content_id, reel_id (FK reels SET NULL), requested_by, created_at, updated_at | **UQ (content_type, content_id)**: un video por contenido, cache compartido |
+
 `clave` y `join_code` comparten espacio de nombres (ninguno puede repetir al otro) porque `/auth/register` acepta cualquiera de los dos como `school_code`. `join_code` = `ESC-XXXX` (alfabeto sin 0/O/1/I/L); demo = `DEMO-2026`.
 
 **Esquema**: `init_db()` = `create_all` + `db.add_missing_columns()` (solo **agrega** columnas/índices nuevos a tablas existentes; nunca borra/renombra). `seed()` rellena `join_code` faltantes. Alembic al pasar a Postgres con datos reales.
@@ -81,6 +84,9 @@
 | GET | `/analytics/students/me` · `/students/me/ranking` · `/students/{id}` | perfil (nivel, tendencia, habilidades, alertas, metas, reto sugerido) |
 | GET | `/analytics/groups/{id}` · `/analytics/teacher` · `/analytics/school` | tableros con distribución de niveles, evolución, alumnos prioritarios |
 | GET | `/grupos/{id}/alumnos` | roster (staff con acceso al grupo) |
+| GET/POST | `/lessons` · DELETE `/lessons/{id}` | lecciones por grupo (`group_id`, `title`, `topic`, `summary?`, `level`); DELETE = soft |
+| GET | `/videos/{challenge\|group\|lesson}/{id}` | estado (`none\|pending\|processing\|ready\|error\|stale\|expired`), `video_url` firmada si `ready`; nunca genera |
+| POST | `/videos/{type}/{id}` (`?regenerate=true`) | genera una sola vez con el core de reels (`BackgroundTasks`); si ya existe o se está generando, lo reutiliza |
 
 CORS expone `Content-Disposition`, `X-Import-Created`, `X-Import-Errors` (el front puede leer nombre de archivo y mostrar el toast).
 

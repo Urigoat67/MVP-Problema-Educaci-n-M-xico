@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import type { Challenge, Evaluation, Proposal } from '@/lib/types';
 import { emptyProposal, useCatalog } from './catalogo';
 import { EvaluationConversation, evaluationPhases } from './evaluacion-propuesta';
+import { IllustrativeVideo } from './video-ilustrativo';
 import { PromptPreview } from './vista-previa-prompt';
 
 /** A bank challenge solved by the student. The backend evaluates it and stores the result. */
@@ -73,6 +74,7 @@ export function StudentChallenge({ challenge, firstName, onEvaluated }: {
       </div>
       {withTutor && <aside className="callout">Lean la consigna juntos. Pregunta «¿Qué datos tienes?» y deja que {firstName} explique su idea con sus palabras.</aside>}
     </section>
+    <IllustrativeVideo type="challenge" id={challenge.id} />
     <div className="proposal-layout section">
       <form className="card form" onSubmit={event => { event.preventDefault(); void evaluate(); }}>
         <div className="row"><h2>Tu propuesta</h2>

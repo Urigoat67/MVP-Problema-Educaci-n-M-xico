@@ -120,3 +120,19 @@ export type GroupDashboard = Overview & { group: GroupSummary; rows: StudentRow[
 export type SchoolDashboard = Overview & { groups: GroupSummary[]; priority: StudentRow[] };
 
 export type RankingRow = { position: number; name: string; points: number; me: boolean };
+
+// Lessons and illustrative videos ---------------------------------------------
+export type Lesson = { id: number; group_id: number; title: string; topic: string; summary: string | null; level: string; created_at: string };
+export type ContentType = 'challenge' | 'group' | 'lesson';
+export type VideoStatus = 'none' | 'pending' | 'processing' | 'ready' | 'error' | 'stale' | 'expired';
+export type ContentVideo = {
+  content_type: ContentType;
+  content_id: number;
+  title: string;
+  status: VideoStatus;
+  can_regenerate: boolean;
+  video_title: string | null;
+  duration: number | null;
+  error: string | null;
+  video_url: string | null;
+};

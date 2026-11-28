@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app import demo_content as demo
 from app.catalog import RUBRIC, SUBJECTS
-from app.models import AlumnoGrupo, Challenge, ChallengeResult, Grupo, Plantel, Rol, Usuario
+from app.models import AlumnoGrupo, Challenge, ChallengeResult, Grupo, Lesson, Plantel, Rol, Usuario
 
 PERIODS = [
     ("Diagnóstico inicial", datetime(2026, 9, 1, tzinfo=timezone.utc)),
@@ -133,6 +133,11 @@ def seed_demo_school(db: Session, plantel: Plantel, demo_student: Usuario, passw
         group.subject = group.subject or subject
         group.schedule = group.schedule or schedule
         db.flush()
+        if not db.scalar(select(Lesson.id).where(Lesson.group_id == group.id).limit(1)):
+            db.add_all(
+                Lesson(group_id=group.id, title=title, topic=topic, created_by=group.docente_id)
+                for title, topic in demo.LESSONS.get(group.subject, [])
+            )
         key = f"{grade}{section}"
         members = [demo_student] if key == demo.DEMO_STUDENT_GROUP else []
         names = _roster(key, index)[: demo.STUDENTS_PER_GROUP - len(members)]
