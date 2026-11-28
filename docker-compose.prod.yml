@@ -44,13 +44,12 @@ services:
       context: .
       dockerfile: Dockerfile
       target: prod
-      args:
-        # Next.js incrusta NEXT_PUBLIC_* en el build: URL pública del backend.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
       - "3000:3000"
     environment:
       NODE_ENV: production
+      # Proxy /api/v1/* -> backend (runtime, red interna). Sin CORS.
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
     restart: unless-stopped
 
 volumes:

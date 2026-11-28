@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { Shell } from '@/components/shell';
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+// '' = same origin through the /api/v1 proxy (app/api/v1/[...path]/route.ts).
+const API = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 
 type Reel = {
   id: number;

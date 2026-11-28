@@ -43,8 +43,8 @@ services:
       - "3000:3000"
     environment:
       NODE_ENV: development
-      # URL del backend vista desde el navegador (no desde el contenedor).
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      # El front reenvía /api/v1/* al backend por la red interna (app/api/v1/[...path]).
+      BACKEND_URL: http://backend:8000
     volumes:
       - ./app:/app/app
       - ./components:/app/components

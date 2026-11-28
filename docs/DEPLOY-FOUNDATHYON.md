@@ -24,6 +24,14 @@
 | `REELS_REQUIRE_AUTH` | `false` solo mientras `app/reels/page.tsx` no mande token | |
 | `LLM_API_KEY` | opcional | sin ella, guion fallback |
 
+## 2b. Servicio del frontend
+- El navegador **no** llama al back directo: pide `/api/v1/*` al dominio del front y
+  `app/api/v1/[...path]/route.ts` lo reenvía a `BACKEND_URL` (runtime, red interna). No hace falta CORS
+  ni variables de build.
+- Variable del front: `BACKEND_URL=http://<host-interno-del-back>:<puerto>` (o la URL https pública del back).
+- **No** definas `NEXT_PUBLIC_API_URL` (si se define, el navegador llama directo y necesita CORS).
+- Health check del front: `/` en el puerto 3000 (el front no tiene `/health`).
+
 ## 3. Disco efímero vs volumen persistente
 - **Con volumen** montado en `/app/media`: fotos, apuntes y reels sobreviven reinicios. Es lo ideal.
 - **Sin volumen** (disco efímero): todo funciona, pero los binarios se pierden al recrear el

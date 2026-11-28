@@ -2,7 +2,7 @@
 
 ## Proyecto
 Plataforma educativa multi-plantel (primaria y secundaria, México). Monorepo:
-- **Frontend**: Next.js 16 + React 19 + TS (`app/`, `components/`, `lib/`). Sin datos locales: todo (retos, rúbrica, grupos, analítica, evaluación IA) sale del backend vía `lib/api.ts` (`NEXT_PUBLIC_API_URL`).
+- **Frontend**: Next.js 16 + React 19 + TS (`app/`, `components/`, `lib/`). Sin datos locales: todo (retos, rúbrica, grupos, analítica, evaluación IA) sale del backend vía `lib/api.ts`, a través del proxy same-origin `app/api/v1/[...path]` (`BACKEND_URL` en runtime).
 - **Backend**: FastAPI + SQLAlchemy 2.0 + PyJWT + bcrypt (`backend/app/`). SQLite hoy (dev/tests), PostgreSQL 16 objetivo en prod.
 - Specs: `FICHA-TECNICA.md`, `aula-de-retos-especificacion-tecnica.txt`.
 

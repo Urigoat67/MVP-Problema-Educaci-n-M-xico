@@ -15,7 +15,8 @@ CMD ["npm", "run", "dev"]
 # Etapa de build
 FROM node:24-alpine AS build
 WORKDIR /app
-ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+# Empty = same-origin proxy (BACKEND_URL at runtime). Only set to call the API directly.
+ARG NEXT_PUBLIC_API_URL=
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

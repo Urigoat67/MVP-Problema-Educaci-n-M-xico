@@ -1,6 +1,8 @@
 // HTTP client for the FastAPI backend. Types mirror backend/app/schemas.py 1:1.
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
+// Empty (default) = same origin: app/api/v1/[...path]/route.ts proxies to BACKEND_URL.
+// Set NEXT_PUBLIC_API_URL only to call the backend directly (needs CORS).
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
 export const API_PREFIX = '/api/v1';
 export const SESSION_EXPIRED_EVENT = 'aula:session-expired';
 
