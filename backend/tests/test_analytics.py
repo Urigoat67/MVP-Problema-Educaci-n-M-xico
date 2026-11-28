@@ -3,7 +3,6 @@
 import json
 from datetime import datetime, timezone
 
-import pandas as pd
 import pytest
 
 from app.catalog import CRITERIA
@@ -37,27 +36,27 @@ def test_levels(score, expected):
 
 
 def test_prepare_normalizes_scores_and_orders_periods():
-    df = analytics.prepare(pd.DataFrame([
+    df = analytics.prepare([
         _row(1, "Corte 1", 10, scores=(1, 1, 3, 0)),
         _row(1, "Diagnóstico", 9),
         _row(1, "Corte 1", 10, delivered=False),
-    ]))
-    assert df.loc[0, "score"] == pytest.approx(50.0)
-    assert df.loc[0, "understanding"] == pytest.approx(50.0)
-    assert df.loc[0, "conclusion"] == pytest.approx(0.0)
-    assert pd.isna(df.loc[2, "score"])
-    assert dict(zip(df["period"], df["order"])) == {"Diagnóstico": 1, "Corte 1": 2}
+    ])
+    assert df[0]["score"] == pytest.approx(50.0)
+    assert df[0]["understanding"] == pytest.approx(50.0)
+    assert df[0]["conclusion"] == pytest.approx(0.0)
+    assert df[2]["score"] is None
+    assert {r["period"]: r["order"] for r in df} == {"Diagnóstico": 1, "Corte 1": 2}
 
 
 def test_profile_flags_decline_participation_and_focus_area():
-    df = analytics.prepare(pd.DataFrame([
+    df = analytics.prepare([
         _row(1, "P1", 9, scores=(2, 2, 3, 2)),   # 90
         _row(1, "P2", 10, scores=(2, 1, 2, 1)),  # 60
         _row(1, "P3", 11, scores=(1, 1, 2, 0)),  # 40
         _row(1, "P3", 11, delivered=False),
         _row(1, "P3", 11, delivered=False),
         _row(2, "P3", 11),                       # another student: must not count
-    ]))
+    ])
     profile = analytics.student_profile(df, _student(), "6° A", for_student=False)
 
     assert profile["score"] == 40.0
@@ -73,10 +72,10 @@ def test_profile_flags_decline_participation_and_focus_area():
 
 
 def test_student_facing_profile_uses_tips_and_goals():
-    df = analytics.prepare(pd.DataFrame([
+    df = analytics.prepare([
         _row(1, "P1", 9, scores=(1, 1, 1, 1)),
         _row(1, "P2", 10, scores=(2, 2, 2, 1)),
-    ]))
+    ])
     profile = analytics.student_profile(df, _student(), None, for_student=True)
     assert profile["recommendations"][0] == analytics.STUDENT_TIP["conclusion"]
     assert any("Vas mejorando" in r for r in profile["recommendations"])
@@ -85,7 +84,7 @@ def test_student_facing_profile_uses_tips_and_goals():
 
 
 def test_profile_without_results():
-    df = analytics.prepare(pd.DataFrame(columns=analytics.COLUMNS))
+    df = analytics.prepare([])
     profile = analytics.student_profile(df, _student(), None, for_student=True)
     assert profile["level"] == "Sin datos"
     assert profile["risk"] == "no_data"

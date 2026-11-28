@@ -2,9 +2,7 @@
 
 import { useState } from 'react';
 import { Shell } from '@/components/shell';
-
-// '' = same origin through the /api/v1 proxy (app/api/v1/[...path]/route.ts).
-const API = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
+import { API_BASE_URL as API, API_PREFIX, apiFetch, getStoredToken } from '@/lib/api';
 
 type Reel = {
   id: number;
@@ -13,6 +11,7 @@ type Reel = {
   status: string;
   duracion: number | null;
   error: string | null;
+  media_asset_id?: string | null;
 };
 
 export default function ReelsPage() {
@@ -20,21 +19,24 @@ export default function ReelsPage() {
   const [nivel, setNivel] = useState('primaria');
   const [reel, setReel] = useState<Reel | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [videoSrc, setVideoSrc] = useState('');
 
   async function crear(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tema.trim()) return;
     setCargando(true);
     setReel(null);
+    setVideoSrc('');
     try {
-      const res = await fetch(`${API}/api/v1/reels`, {
+      // With a session the token goes along: the reel is the student's and his teacher sees it.
+      const nuevo = await apiFetch<Reel>(`${API_PREFIX}/reels`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tema: tema.trim(), nivel }),
       });
-      const nuevo: Reel = await res.json();
       setReel(nuevo);
       await esperar(nuevo.id);
+    } catch (e) {
+      setReel({ id: 0, tema, titulo: '', status: 'error', duracion: null, error: e instanceof Error ? e.message : 'Error inesperado.' });
     } finally {
       setCargando(false);
     }
@@ -43,14 +45,26 @@ export default function ReelsPage() {
   async function esperar(id: number) {
     for (let i = 0; i < 45; i++) {
       await new Promise((r) => setTimeout(r, 2000));
-      const res = await fetch(`${API}/api/v1/reels/${id}`);
-      const data: Reel = await res.json();
+      const data = await apiFetch<Reel>(`${API_PREFIX}/reels/${id}`);
       setReel(data);
-      if (data.status === 'ready' || data.status === 'error') return;
+      if (data.status === 'ready') {
+        setVideoSrc(await playableUrl(data));
+        return;
+      }
+      if (data.status === 'error') return;
     }
   }
 
-  const listo = reel?.status === 'ready';
+  /** <video> can't send the token: logged-in users get a signed URL, anonymous ones the open route. */
+  async function playableUrl(data: Reel): Promise<string> {
+    if (getStoredToken() && data.media_asset_id) {
+      const { url } = await apiFetch<{ url: string }>(`${API_PREFIX}/media/${data.media_asset_id}/url`);
+      return `${API}${url}`;
+    }
+    return `${API}${API_PREFIX}/reels/${data.id}/video`;
+  }
+
+  const listo = reel?.status === 'ready' && Boolean(videoSrc);
 
   return (
     <Shell>
@@ -95,7 +109,7 @@ export default function ReelsPage() {
                 controls
                 autoPlay
                 playsInline
-                src={`${API}/api/v1/reels/${reel.id}/video`}
+                src={videoSrc}
                 style={{ width: '100%', maxWidth: 420, borderRadius: '1rem', display: 'block', margin: '0 auto' }}
               />
             )}

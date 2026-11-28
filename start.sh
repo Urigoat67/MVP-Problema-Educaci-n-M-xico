@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single-container entrypoint: FastAPI (internal only) + Next.js (public port).
+# Single-container entrypoint: one uvicorn process serves the API and the static front.
 set -euo pipefail
 
 # Load /app/.env if present. Variables already set by the platform win.
@@ -12,16 +12,9 @@ if [[ -f /app/.env ]]; then
   done < /app/.env
 fi
 
-BACKEND_PORT=${BACKEND_PORT:-8765}
-export BACKEND_URL=${BACKEND_URL:-http://127.0.0.1:${BACKEND_PORT}}
 export MEDIA_DIR=${MEDIA_DIR:-/app/media}
+export FRONTEND_DIR=${FRONTEND_DIR:-/app/frontend}
 
 cd /app/backend
-uvicorn app.main:app --host 127.0.0.1 --port "$BACKEND_PORT" --workers "${WEB_CONCURRENCY:-1}" &
-
-cd /app
-node node_modules/next/dist/bin/next start -H 0.0.0.0 -p "${PORT:-3000}" &
-
-# If either process dies, stop the container so the platform restarts it.
-wait -n
-exit $?
+exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-3000}" --workers "${WEB_CONCURRENCY:-1}" \
+  --proxy-headers --forwarded-allow-ips='*'

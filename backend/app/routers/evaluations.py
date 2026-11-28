@@ -8,6 +8,7 @@ from app.config import settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.models import AlumnoGrupo, Challenge, ChallengeResult, Grupo, Rol, Usuario
+from app.permissions import get_visible_challenge
 from app.schemas import EvaluationOut, HintIn, PromptSection, ProposalIn
 from app.services import evaluation
 
@@ -17,11 +18,8 @@ DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[Usuario, Depends(get_current_user)]
 
 
-def _challenge(db: Session, challenge_id: int) -> Challenge:
-    challenge = db.get(Challenge, challenge_id)
-    if not challenge or not challenge.active:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reto no encontrado.")
-    return challenge
+def _challenge(db: Session, current: Usuario, challenge_id: int) -> Challenge:
+    return get_visible_challenge(db, current, challenge_id)
 
 
 def _student_group_id(db: Session, student: Usuario) -> int | None:
@@ -39,7 +37,7 @@ def _student_group_id(db: Session, student: Usuario) -> int | None:
 def preview_prompt(payload: ProposalIn, db: DbSession, current: CurrentUser) -> list[dict]:
     """The prompt that will be sent to the AI, shown to teach how a prompt is built."""
     individual = current.rol == Rol.ALUMNO.value
-    return evaluation.prompt_sections(_challenge(db, payload.challenge_id), payload.proposal, payload.question, individual)
+    return evaluation.prompt_sections(_challenge(db, current, payload.challenge_id), payload.proposal, payload.question, individual)
 
 
 @router.post("/hint")
@@ -53,7 +51,7 @@ def evaluate(payload: ProposalIn, db: DbSession, current: CurrentUser) -> dict:
 
     Students never post scores directly: this is the only way their results are recorded.
     """
-    challenge = _challenge(db, payload.challenge_id)
+    challenge = _challenge(db, current, payload.challenge_id)
     is_student = current.rol == Rol.ALUMNO.value
     try:
         result = evaluation.evaluate(challenge, payload.proposal, payload.question, individual=is_student)

@@ -215,7 +215,10 @@ class MediaAsset(Base):
 
 
 class Challenge(Base):
-    """Problem of the challenge bank (shared by every plantel).
+    """Problem of the challenge bank.
+
+    ``plantel_id`` NULL = shared bank (every plantel); otherwise authored by a
+    teacher/director for their own school only.
 
     ``examples`` stores demo proposals with an already-solved evaluation so the
     demo works without an LLM key.
@@ -231,6 +234,10 @@ class Challenge(Base):
     prompt: Mapped[str] = mapped_column(Text)
     examples: Mapped[list[dict]] = mapped_column(JSON, default=list)
     active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    plantel_id: Mapped[int | None] = mapped_column(
+        ForeignKey("planteles.id", ondelete="CASCADE"), index=True
+    )
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

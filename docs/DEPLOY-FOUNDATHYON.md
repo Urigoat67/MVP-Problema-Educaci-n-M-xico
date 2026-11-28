@@ -24,13 +24,12 @@
 | `REELS_REQUIRE_AUTH` | `false` solo mientras `app/reels/page.tsx` no mande token | |
 | `LLM_API_KEY` | opcional | sin ella, guion fallback |
 
-## 2b. Servicio del frontend
-- El navegador **no** llama al back directo: pide `/api/v1/*` al dominio del front y
-  `app/api/v1/[...path]/route.ts` lo reenvía a `BACKEND_URL` (runtime, red interna). No hace falta CORS
-  ni variables de build.
-- Variable del front: `BACKEND_URL=http://<host-interno-del-back>:<puerto>` (o la URL https pública del back).
-- **No** definas `NEXT_PUBLIC_API_URL` (si se define, el navegador llama directo y necesita CORS).
-- Health check del front: `/` en el puerto 3000 (el front no tiene `/health`).
+## 2b. Contenedor único (sin Node)
+- El `Dockerfile` raíz (etapa final `app`) compila el front con `next build` en modo **export estático**
+  (`out/`) y lo copia a `/app/frontend`. En runtime **solo corre uvicorn**: sirve la API (`/api/v1`,
+  `/health`, `/ready`, `/docs`) y el front estático desde el mismo puerto `${PORT:-3000}`.
+- Mismo origen: sin CORS, sin proxy, sin `BACKEND_URL` ni `NEXT_PUBLIC_API_URL`.
+- Health check: `/health` (o `/`) en el puerto 3000.
 
 ## 3. Disco efímero vs volumen persistente
 - **Con volumen** montado en `/app/media`: fotos, apuntes y reels sobreviven reinicios. Es lo ideal.

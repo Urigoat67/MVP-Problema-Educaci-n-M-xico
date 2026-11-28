@@ -5,7 +5,9 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -116,3 +118,27 @@ app.include_router(results.router, prefix=api_prefix)
 app.include_router(analytics.router, prefix=api_prefix)
 app.include_router(lessons.router, prefix=api_prefix)
 app.include_router(videos.router, prefix=api_prefix)
+
+
+class _FrontendFiles(StaticFiles):
+    """Next.js static export: directory index.html for routes, its 404.html otherwise."""
+
+    async def get_response(self, path: str, scope):  # type: ignore[override]
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            not_found = Path(self.directory or "") / "404.html"
+            if exc.status_code == 404 and not_found.is_file():
+                return FileResponse(not_found, status_code=404, media_type="text/html")
+            raise
+
+
+def mount_frontend(application: FastAPI, directory: str | None) -> bool:
+    """Serve the built front from ``directory`` at "/". Call after every API router."""
+    if not directory or not Path(directory).is_dir():
+        return False
+    application.mount("/", _FrontendFiles(directory=directory, html=True), name="frontend")
+    return True
+
+
+mount_frontend(app, settings.frontend_dir)

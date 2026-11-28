@@ -39,7 +39,9 @@ def _visible_groups(db: Session, current: Usuario, extra=None) -> list[Grupo]:
 def _suggested_challenge(db: Session, subject: str | None, done: set[int]) -> Challenge | None:
     """First pending challenge of the weakest subject (or any pending one)."""
     pending = [
-        c for c in db.scalars(select(Challenge).where(Challenge.active).order_by(Challenge.id)).all()
+        c for c in db.scalars(
+            select(Challenge).where(Challenge.active, Challenge.plantel_id.is_(None)).order_by(Challenge.id)
+        ).all()
         if c.id not in done
     ]
     return next((c for c in pending if subject in c.subjects), pending[0] if pending else None)

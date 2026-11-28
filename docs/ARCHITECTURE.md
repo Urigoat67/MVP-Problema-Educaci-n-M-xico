@@ -57,6 +57,8 @@
 | POST | `/auth/register-school` | `{school_name, school_code, full_name, username, email, password}` → 201 `{access_token, token_type, user, plantel}`; transacción única; 409 duplicados |
 | POST | `/auth/register` | `{full_name, username, email?, password, role: docente\|alumno, school_code, group_id?\|group_name?}` → 201 `{access_token, user}`; email obligatorio para docente; grupo solo alumno |
 | POST | `/auth/register-independent` | `{email, password, role: docente\|alumno, full_name?}` → 201 `{access_token, token_type, user}`; sin escuela (`plantel_id` NULL), `username` derivado del correo; 409 correo duplicado |
+| GET | `/reels/class/{group_id}` | reels ya generados de una clase (video de clase, lecciones, alumnos) → `ClassReelOut[]` con `video_url` firmada |
+| POST/DELETE | `/challenges`, `/challenges/{id}` | banco de retos por escuela (`ChallengeCreate`: `title`, `subjects`, `prompt`, `reading?`) |
 | POST | `/auth/change-password` | `{current_password, new_password}` → apaga `must_change_password` |
 | GET/POST | `/users` | filtros `rol`, `plantel_id` (admin) |
 | GET | `/users/excel-template` | `plantilla_usuarios_aula.xlsx` (hojas `Usuarios`, `Instrucciones`) |

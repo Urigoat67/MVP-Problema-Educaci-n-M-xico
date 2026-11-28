@@ -183,6 +183,22 @@ class ReelOut(ORMModel):
     duracion: float | None
     error: str | None
     created_at: datetime
+    media_asset_id: str | None = None  # play it via GET /media/{id}/url (signed URL)
+
+
+class ClassReelOut(BaseModel):
+    """A generated reel that belongs to a class: its video, a lesson's, or a student's."""
+
+    reel_id: int
+    title: str
+    topic: str
+    status: str
+    duration: float | None
+    source: Literal["class", "lesson", "student"]
+    source_label: str
+    author_name: str | None
+    created_at: datetime
+    video_url: str | None
 
 
 
@@ -268,6 +284,17 @@ class ChallengeOut(ChallengeSummary):
     prompt: str
     statement: str
     examples: list[ChallengeExample]
+    plantel_id: int | None = None  # None = shared bank
+    created_by: int | None = None
+
+
+class ChallengeCreate(BaseModel):
+    """Teacher/director-authored challenge for their own school."""
+
+    title: str = Field(min_length=3, max_length=120)
+    subjects: list[str] = Field(min_length=1, max_length=4)
+    prompt: str = Field(min_length=10, max_length=2600)
+    reading: str | None = Field(default=None, max_length=4000)
 
 
 class ProposalIn(BaseModel):

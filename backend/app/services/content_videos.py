@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Challenge, ContentVideo, Grupo, Lesson, Reel, Rol, Usuario
-from app.permissions import ensure_can_manage_group, ensure_can_view_group, forbidden, is_admin
+from app.permissions import ensure_can_manage_group, ensure_can_view_group, forbidden, is_admin, get_visible_challenge
 from app.services.storage import get_storage_backend
 
 CONTENT_TYPES = ("challenge", "group", "lesson")
@@ -40,9 +40,7 @@ def _not_found(detail: str) -> HTTPException:
 def resolve_content(db: Session, current: Usuario, content_type: str, content_id: int) -> ContentRef:
     """Load the content item and check that ``current`` may see it."""
     if content_type == "challenge":
-        challenge = db.get(Challenge, content_id)
-        if not challenge or not challenge.active:
-            raise _not_found("Reto no encontrado.")
+        challenge = get_visible_challenge(db, current, content_id)
         return ContentRef(challenge.title, f"{challenge.title}. {challenge.prompt}"[:TOPIC_MAX], "primaria", None)
 
     if content_type == "group":

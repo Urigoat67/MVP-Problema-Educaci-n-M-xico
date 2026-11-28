@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
 import type { Group, Lesson } from '@/lib/types';
 import { LoadState } from './catalogo';
+import { ClassReels } from './reels-clase';
 import { IllustrativeVideo } from './video-ilustrativo';
 
 /** A class (group) with its illustrative video and lessons. Teachers also manage lessons here. */
@@ -58,5 +59,6 @@ export function ClassPanel({ group, manage = false }: { group: Group; manage?: b
       </form>}
       {error && <p role="alert">{error}</p>}
     </section>
+    {manage && <ClassReels groupId={group.id} />}
   </div>;
 }

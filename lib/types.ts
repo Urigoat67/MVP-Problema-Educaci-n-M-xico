@@ -23,6 +23,26 @@ export type Challenge = ChallengeSummary & {
   prompt: string;
   statement: string;
   examples: { proposal: Proposal; question: string }[];
+  /** null = shared bank; otherwise the school that authored it. */
+  plantel_id?: number | null;
+  created_by?: number | null;
+};
+
+/** ChallengeCreate (POST /challenges) */
+export type ChallengeInput = { title: string; subjects: string[]; prompt: string; reading?: string | null };
+
+/** ClassReelOut (GET /reels/class/{group_id}) */
+export type ClassReel = {
+  reel_id: number;
+  title: string;
+  topic: string;
+  status: string;
+  duration: number | null;
+  source: 'class' | 'lesson' | 'student';
+  source_label: string;
+  author_name: string | null;
+  created_at: string;
+  video_url: string | null;
 };
 
 export type Group = {
@@ -32,6 +52,9 @@ export type Group = {
   subject: string | null;
   schedule: string | null;
   student_count: number;
+  docente_id?: number | null;
+  plantel_id?: number;
+  activo?: boolean;
 };
 export type Student = { id: number; nombre_completo: string };
 

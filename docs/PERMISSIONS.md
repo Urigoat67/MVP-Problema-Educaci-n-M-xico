@@ -59,6 +59,10 @@ Leyenda: ✅ todo · 🏫 solo su plantel · 👥 solo sus grupos/alumnos · �
 
 **Cuenta independiente** (`is_independent`: docente/alumno con `plantel_id NULL`, creada con `POST /auth/register-independent`): reels → 👤 solo propios (crear/listar/ver); media → 👤 solo propios, `visibility` forzada a `private`, categorías según su rol; usuarios, grupos y planteles → 403. Nadie de una escuela ve sus recursos ni viceversa.
 
+**Reels de la clase** (`GET /reels/class/{group_id}`): admin ✅ · director 🏫 · docente 👥 solo grupos donde es titular (`ensure_can_view_group`) · alumno ❌.
+
+**Banco de retos**: lectura → compartido (`plantel_id NULL`) para todos (incluso anónimo) + retos de la escuela solo para sus miembros (`visible_challenges_filter`; ajeno → 404). Crear: docente/director (a su plantel), admin (compartido); alumno ❌. Quitar: autor o director del plantel; compartido solo admin (`ensure_can_manage_challenge`).
+
 **Media**: `reel_video` solo lo crea el sistema (o admin). `public` hoy equivale a `plantel` (reservado para acceso sin login a futuro). `/media/{id}/file?signature=` (JWT con claim `media=<id>`, 15 min, emitido por `/url` tras validar permiso) permite `<img>`/`<video src>` sin header; una firma no sirve para otro asset ni como Bearer.
 
 **Reels configurable**: `REELS_REQUIRE_AUTH` (default `true` → 401 sin token). Con `false` (solo `docker-compose.yml` dev, porque `app/reels/page.tsx` no manda token y `<video src>` no puede mandar headers) el anónimo crea y ve **solo reels anónimos** (`user_id IS NULL`); nunca los de un plantel.

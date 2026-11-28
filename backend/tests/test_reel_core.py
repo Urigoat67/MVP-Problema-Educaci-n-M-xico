@@ -8,6 +8,7 @@ import time
 import pytest
 from PIL import Image, ImageDraw
 
+from app.config import settings
 from app.services import guion as guion_mod
 from app.services import render
 from app.services.reels import RENDER_WORKER, build_plan, fit_timeline, speedup_rate
@@ -127,7 +128,7 @@ def test_speedup_rate_is_capped():
 def test_build_plan_shape():
     script = guion_mod._guion_por_defecto("Imanes")
     plan = build_plan(script.titulo, script.escenas, [3.0] * len(script.escenas), True)
-    assert plan["width"] == 720 and plan["height"] == 1280
+    assert plan["width"] == settings.reel_width and plan["height"] == settings.reel_height
     assert len(plan["scenes"]) == len(script.escenas)
     assert set(plan["scenes"][0]) == {"tipo", "texto", "codigo", "duration"}
     json.dumps(plan)

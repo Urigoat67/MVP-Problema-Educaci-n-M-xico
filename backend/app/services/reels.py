@@ -8,6 +8,7 @@ import math
 import os
 import shutil
 import subprocess
+import threading
 import sys
 import tempfile
 from pathlib import Path
@@ -37,6 +38,18 @@ _WORKER_ENV = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8
 
 class RenderError(RuntimeError):
     pass
+
+
+# Renders queue here (pending) instead of running side by side and exhausting RAM.
+_RENDER_SLOTS = threading.BoundedSemaphore(max(1, settings.reel_max_concurrent))
+
+# If memory still runs out, the kernel must kill the render, never the API server.
+_EXPENDABLE = '{ echo 1000 > /proc/self/oom_score_adj; } 2>/dev/null; exec "$@"'
+
+
+def _expendable(cmd: list[str]) -> list[str]:
+    """Run ``cmd`` as the first candidate for the OOM killer (Linux; no-op elsewhere)."""
+    return ["/bin/sh", "-c", _EXPENDABLE, "render", *cmd]
 
 
 def _ffmpeg() -> str:
@@ -124,7 +137,9 @@ def _ffmpeg_cmd(audio_path: Path, salida: Path) -> list[str]:
         "-r", str(settings.reel_fps),
         "-i", "pipe:0",
         "-i", str(audio_path),
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "23",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-preset", settings.reel_x264_preset, "-tune", "zerolatency", "-crf", str(settings.reel_crf),
+        "-threads", str(settings.reel_ffmpeg_threads),
         "-c:a", "aac", "-b:a", "128k",
         "-shortest", "-t", f"{settings.reel_max_duration:.2f}",
         "-movflags", "+faststart",
@@ -141,7 +156,7 @@ def _run_pipeline(plan: dict, audio_path: Path, salida: Path) -> None:
     """render worker (python -I, no env) --raw frames--> ffmpeg --> mp4."""
     with tempfile.TemporaryFile() as worker_err, tempfile.TemporaryFile() as ffmpeg_err:
         worker = subprocess.Popen(
-            [sys.executable, "-I", str(RENDER_WORKER)],
+            _expendable([sys.executable, "-I", str(RENDER_WORKER)]),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=worker_err,
@@ -149,7 +164,7 @@ def _run_pipeline(plan: dict, audio_path: Path, salida: Path) -> None:
         )
         try:
             ffmpeg = subprocess.Popen(
-                _ffmpeg_cmd(audio_path, salida),
+                _expendable(_ffmpeg_cmd(audio_path, salida)),
                 stdin=worker.stdout,
                 stdout=subprocess.DEVNULL,
                 stderr=ffmpeg_err,
@@ -224,6 +239,12 @@ def store_reel_video(db: Session, reel: Reel, mp4_path: Path) -> MediaAsset:
 
 
 def generar_reel(reel_id: int) -> None:
+    """Background task. Waits its turn (stays ``pending``) while another reel renders."""
+    with _RENDER_SLOTS:
+        _generate(reel_id)
+
+
+def _generate(reel_id: int) -> None:
     db = SessionLocal()
     try:
         reel = db.get(Reel, reel_id)

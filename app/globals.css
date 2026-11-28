@@ -225,3 +225,10 @@ progress{width:100%;accent-color:var(--accent)}
 .lesson{border:1px solid var(--line);border-radius:.75rem;padding:.7rem .9rem;background:white}
 .lesson summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline}
 .lesson summary .eyebrow{margin:0;font-weight:600;color:var(--muted)}
+.reel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:1rem}
+.reel-card{display:grid;gap:.35rem;align-content:start}
+.reel-card video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:.85rem;background:#302149}
+.reel-card h3{font-size:1rem}
+.challenge-author summary{cursor:pointer;color:var(--accent)}
+.bank-badge{margin-left:.5rem}
+.action-inline{margin-top:.75rem}

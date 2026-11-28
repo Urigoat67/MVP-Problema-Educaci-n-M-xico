@@ -1,7 +1,10 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { api } from '@/lib/api';
 import { useApi } from '@/lib/use-api';
+import { useAuth } from './auth-provider';
+import { ChallengeForm } from './banco-retos';
 import type { Activity } from '@/lib/classroom';
 import type { Challenge, Group, Student } from '@/lib/types';
 import { LoadState, useCatalog } from './catalogo';
@@ -14,6 +17,7 @@ type View = 'classes' | 'class' | 'bank' | 'prepare' | 'activity' | 'performance
 
 export function Teacher() {
   const catalog = useCatalog();
+  const { user } = useAuth();
   const [view, setView] = useState<View>('classes');
   const [groupId, setGroupId] = useState<number>();
   const [challengeId, setChallengeId] = useState<number>();
@@ -83,7 +87,7 @@ export function Teacher() {
           <article className="card row" key={g.id}><div><p className="eyebrow">{g.schedule ?? 'Sin horario'} · {g.nombre}</p>
             <h2>{g.subject ?? 'Clase sin materia'}</h2><p>{g.student_count} alumnos</p></div>
             <div className="tool-row">
-              <button className="quiet" onClick={() => { changeGroup(g.id); setView('class'); }}>Lecciones y videos</button>
+              <button className="quiet" onClick={() => { changeGroup(g.id); setView('class'); }}>Lecciones y reels</button>
               <button className="action" onClick={() => { changeGroup(g.id); setView('prepare'); }}>Preparar actividad</button>
             </div></article>
         )}</div>
@@ -93,10 +97,21 @@ export function Teacher() {
         <div className="section"><ClassPanel key={group.id} group={group} manage /></div>
       </>}
       {view === 'bank' && <>
+        {user?.plantel_id != null && <ChallengeForm onCreated={created => { challenges.reload(); setChallengeId(created.id); }} />}
         <LoadState loading={challenges.loading} error={challenges.error} onRetry={challenges.reload} />
-        <div className="grid two">{challenges.data?.map(c =>
-          <article className="card" key={c.id}><p className="eyebrow">{c.subjects.join(' + ')}</p><h2>{c.title}</h2><p>{c.statement}</p>
-            <button className="action" onClick={() => { setChallengeId(c.id); setView('prepare'); }}>Elegir problema</button></article>
+        {error && <p className="form-error section" role="alert">{error}</p>}
+        <div className="grid two section">{challenges.data?.map(c =>
+          <article className="card" key={c.id}><p className="eyebrow">{c.subjects.join(' + ')}
+            {c.plantel_id != null && <span className="status delivered bank-badge">De mi escuela</span>}</p>
+            <h2>{c.title}</h2><p>{c.statement}</p>
+            <div className="tool-row">
+              <button className="action" onClick={() => { setChallengeId(c.id); setView('prepare'); }}>Elegir problema</button>
+              {c.plantel_id != null && c.created_by === user?.id && <button className="quiet action-inline" onClick={async () => {
+                if (!window.confirm(`¿Quitar «${c.title}» del banco de tu escuela?`)) return;
+                try { await api(`/challenges/${c.id}`, { method: 'DELETE' }); setError(''); challenges.reload(); }
+                catch (e) { setError(e instanceof Error ? e.message : 'No se pudo quitar el reto.'); }
+              }}>Quitar</button>}
+            </div></article>
         )}</div>
       </>}
       {view === 'prepare' && (!catalog || !group || !challenge

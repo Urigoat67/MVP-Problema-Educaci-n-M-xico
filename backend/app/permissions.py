@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import AlumnoGrupo, Grupo, MediaAsset, MediaCategory, Rol, Usuario
+from app.models import AlumnoGrupo, Challenge, Grupo, MediaAsset, MediaCategory, Rol, Usuario
 
 FORBIDDEN = "No tienes permisos para esta acción."
 OUT_OF_TENANT = "Fuera de tu plantel."
@@ -237,3 +237,38 @@ def ensure_can_delete_media(current: Usuario, asset: MediaAsset) -> None:
     ensure_same_plantel(current, asset.plantel_id)
     if current.rol != Rol.DIRECTOR.value:
         raise forbidden()
+
+
+# Challenges ------------------------------------------------------------------
+def visible_challenges_filter(current: Usuario | None) -> ColumnElement[bool] | None:
+    """Shared bank for everyone; a school's own challenges only for its members."""
+    if current is not None and is_admin(current):
+        return None
+    shared = Challenge.plantel_id.is_(None)
+    if current is None or current.plantel_id is None:
+        return shared
+    return or_(shared, Challenge.plantel_id == current.plantel_id)
+
+
+def get_visible_challenge(db: Session, current: Usuario | None, challenge_id: int) -> Challenge:
+    """Active challenge visible to ``current`` or 404 (no cross-school existence leak)."""
+    stmt = select(Challenge).where(Challenge.id == challenge_id, Challenge.active)
+    clause = visible_challenges_filter(current)
+    if clause is not None:
+        stmt = stmt.where(clause)
+    challenge = db.scalar(stmt)
+    if challenge is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reto no encontrado.")
+    return challenge
+
+
+def ensure_can_manage_challenge(current: Usuario, challenge: Challenge) -> None:
+    """Shared bank: admin only. School challenge: its author or the school's director."""
+    if is_admin(current):
+        return
+    if challenge.plantel_id is None:
+        raise forbidden()
+    ensure_same_plantel(current, challenge.plantel_id)
+    if current.rol == Rol.DIRECTOR.value or challenge.created_by == current.id:
+        return
+    raise forbidden()

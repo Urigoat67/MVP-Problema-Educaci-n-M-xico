@@ -7,10 +7,12 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import get_reels_user
-from app.models import Reel, Usuario
-from app.permissions import is_admin, is_independent, tenant_id
-from app.schemas import ReelCreate, ReelOut
+from app.deps import get_reels_user, require_roles
+from app.models import AlumnoGrupo, ContentVideo, Grupo, Lesson, Reel, Rol, Usuario
+from app.permissions import ensure_can_view_group, is_admin, is_independent, tenant_id
+from app.routers.media import _sign_file_url as sign_file_url
+from app.schemas import ClassReelOut, ReelCreate, ReelOut
+from app.services.content_videos import video_status
 from app.services.reels import generar_reel
 from app.services.storage import get_storage_backend
 
@@ -69,6 +71,63 @@ def crear_reel(
 @router.get("", response_model=list[ReelOut])
 def listar_reels(db: DbSession, current: ReelsUser) -> list[Reel]:
     return list(db.scalars(_visible_reels(current).order_by(Reel.id.desc())).all())
+
+
+Staff = Annotated[Usuario, Depends(require_roles(Rol.ADMIN, Rol.DIRECTOR, Rol.DOCENTE))]
+
+
+@router.get("/class/{group_id}", response_model=list[ClassReelOut])
+def class_reels(group_id: int, db: DbSession, current: Staff) -> list[dict]:
+    """Every reel already generated inside a class, newest first.
+
+    The class video, its lessons' videos and the reels its students created.
+    Docente: only classes he teaches; director: his plantel; admin: any.
+    """
+    group = db.get(Grupo, group_id)
+    if group is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Grupo no encontrado.")
+    ensure_can_view_group(db, current, group)
+
+    lessons = {l.id: l.title for l in db.scalars(select(Lesson).where(Lesson.group_id == group.id))}
+    content_rows = db.execute(
+        select(ContentVideo.content_type, ContentVideo.content_id, Reel)
+        .join(Reel, Reel.id == ContentVideo.reel_id)
+        .where(
+            ((ContentVideo.content_type == "group") & (ContentVideo.content_id == group.id))
+            | ((ContentVideo.content_type == "lesson") & ContentVideo.content_id.in_(list(lessons) or [-1]))
+        )
+    ).all()
+    content_reel_ids = select(ContentVideo.reel_id).where(ContentVideo.reel_id.is_not(None))
+    students = select(AlumnoGrupo.alumno_id).where(AlumnoGrupo.grupo_id == group.id)
+    student_rows = db.execute(
+        select(Reel, Usuario.nombre_completo)
+        .join(Usuario, Usuario.id == Reel.user_id)
+        .where(Reel.user_id.in_(students), Reel.id.not_in(content_reel_ids))
+    ).all()
+
+    def item(reel: Reel, source: str, label: str, author: str | None) -> dict:
+        state = video_status(reel)
+        return {
+            "reel_id": reel.id,
+            "title": reel.titulo or reel.tema,
+            "topic": reel.tema,
+            "status": state,
+            "duration": reel.duracion,
+            "source": source,
+            "source_label": label,
+            "author_name": author,
+            "created_at": reel.created_at,
+            "video_url": sign_file_url(reel.media_asset_id) if state == "ready" else None,
+        }
+
+    items = [
+        item(reel, "class", "Video de la clase", None)
+        if kind == "group"
+        else item(reel, "lesson", f"Lección: {lessons.get(content_id, '')}", None)
+        for kind, content_id, reel in content_rows
+    ]
+    items += [item(reel, "student", "Creado por un alumno", name) for reel, name in student_rows]
+    return sorted(items, key=lambda entry: entry["created_at"], reverse=True)
 
 
 @router.get("/{reel_id}/video", response_model=None)

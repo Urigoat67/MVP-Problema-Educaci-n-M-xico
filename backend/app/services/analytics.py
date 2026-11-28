@@ -8,10 +8,11 @@ for teachers, students and school leadership. User-facing text is Spanish.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import math
+from collections import defaultdict
+from collections.abc import Callable, Iterable
+from typing import Any
 
-import numpy as np
-import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,7 +49,7 @@ RISK_ORDER = {"high": 0, "medium": 1, "no_data": 2, "none": 3}
 
 
 def level(score: float | None) -> str:
-    if score is None or pd.isna(score):
+    if score is None:
         return NO_DATA
     for name, minimum in reversed(list(zip(LEVELS, LEVEL_MINIMUMS))):
         if score >= minimum:
@@ -57,13 +58,25 @@ def level(score: float | None) -> str:
 
 
 def _r(value: float | None) -> float | None:
-    if value is None or pd.isna(value):
-        return None
-    return round(float(value), 1)
+    return None if value is None else round(float(value), 1) + 0.0  # no "-0.0"
+
+
+def _mean(values: Iterable[float | None]) -> float | None:
+    present = [v for v in values if v is not None]
+    return sum(present) / len(present) if present else None
+
+
+def _groups(rows: Iterable[dict], key: Callable[[dict], Any]) -> dict[Any, list[dict]]:
+    """Group rows by ``key`` keeping their order; groups come out sorted by key."""
+    grouped: dict[Any, list[dict]] = defaultdict(list)
+    for row in rows:
+        grouped[key(row)].append(row)
+    return dict(sorted(grouped.items()))
 
 
 # Loading --------------------------------------------------------------------
 COLUMNS = ["student_id", "group_id", "subject", "period", "recorded_at", "delivered", *RUBRIC]
+Rows = list[dict]
 
 
 def load(
@@ -71,61 +84,79 @@ def load(
     *,
     student_ids: Iterable[int] | None = None,
     group_ids: Iterable[int] | None = None,
-) -> pd.DataFrame:
+) -> Rows:
     stmt = select(*(getattr(ChallengeResult, c) for c in COLUMNS))
     if student_ids is not None:
         stmt = stmt.where(ChallengeResult.student_id.in_(list(student_ids)))
     if group_ids is not None:
         stmt = stmt.where(ChallengeResult.group_id.in_(list(group_ids)))
-    return prepare(pd.DataFrame(db.execute(stmt).all(), columns=COLUMNS))
+    return prepare(dict(zip(COLUMNS, row)) for row in db.execute(stmt).all())
 
 
-def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalize scores to 0-100 and order periods by their first date."""
-    df = df.copy()
-    df["delivered"] = df["delivered"].astype(bool)
-    raw = df[list(RUBRIC)].apply(pd.to_numeric, errors="coerce")
-    df["score"] = raw.sum(axis=1, min_count=len(RUBRIC)) / MAX_SCORE * 100
-    for key, maximum in RUBRIC.items():
-        df[key] = raw[key] / maximum * 100
-    df.loc[~df["delivered"], [*RUBRIC, "score"]] = np.nan
-    if len(df):
-        first_date = df.groupby("period")["recorded_at"].transform("min")
-        df["order"] = first_date.rank(method="dense").astype(int)
-    else:
-        df["order"] = pd.Series(dtype=int)
-    return df
+def prepare(records: Iterable[dict]) -> Rows:
+    """Normalize scores to 0-100 and order periods by their first date.
+
+    Plain dicts on purpose: pandas/numpy cost ~65 MB of RAM for a few thousand rows.
+    """
+    rows = [dict(record) for record in records]
+    first_date: dict[str, Any] = {}
+    for row in rows:
+        row["delivered"] = bool(row["delivered"])
+        raw = {key: row.get(key) for key in RUBRIC}
+        complete = row["delivered"] and all(value is not None for value in raw.values())
+        row["score"] = sum(raw.values()) / MAX_SCORE * 100 if complete else None
+        for key, maximum in RUBRIC.items():
+            value = raw[key]
+            row[key] = value / maximum * 100 if row["delivered"] and value is not None else None
+        period = row["period"]
+        if period not in first_date or row["recorded_at"] < first_date[period]:
+            first_date[period] = row["recorded_at"]
+    rank = {date: index + 1 for index, date in enumerate(sorted(set(first_date.values())))}
+    for row in rows:
+        row["order"] = rank[first_date[row["period"]]]
+    return rows
 
 
-# Per-student metrics (vectorized) -------------------------------------------
-def _student_periods(df: pd.DataFrame) -> pd.DataFrame:
+# Per-student metrics ----------------------------------------------------------
+def _student_periods(rows: Rows) -> Rows:
     """One row per student and period: deliveries, mean score and skills."""
-    return (
-        df.groupby(["student_id", "order", "period"])
-        .agg(
-            assigned=("delivered", "size"),
-            delivered=("delivered", "sum"),
-            score=("score", "mean"),
-            **{c: (c, "mean") for c in RUBRIC},
-        )
-        .reset_index()
-        .sort_values(["student_id", "order"])
-    )
+    grouped = _groups(rows, lambda r: (r["student_id"], r["order"], r["period"]))
+    return [
+        {
+            "student_id": student_id, "order": order, "period": period,
+            "assigned": len(items),
+            "delivered": sum(r["delivered"] for r in items),
+            "score": _mean(r["score"] for r in items),
+            **{c: _mean(r[c] for r in items) for c in RUBRIC},
+        }
+        for (student_id, order, period), items in grouped.items()
+    ]
 
 
-def _slopes(table: pd.DataFrame, key: str, x: str, y: str) -> pd.Series:
-    """Least-squares slope of ``y`` against ``x`` for each ``key`` (needs ≥ 2 points)."""
-    t = table.dropna(subset=[y])
-    xs, ys = t[x].astype(float), t[y].astype(float)
-    grouped = pd.DataFrame({"k": t[key], "x": xs, "y": ys, "xx": xs * xs, "xy": xs * ys}).groupby("k")
-    s = grouped.agg(n=("x", "size"), sx=("x", "sum"), sy=("y", "sum"), sxx=("xx", "sum"), sxy=("xy", "sum"))
-    den = s["n"] * s["sxx"] - s["sx"] ** 2
-    return ((s["n"] * s["sxy"] - s["sx"] * s["sy"]) / den).where((s["n"] >= 2) & (den != 0))
+def _slope(points: Iterable[tuple[float, float | None]]) -> float | None:
+    """Least-squares slope of ``y`` against ``x`` (needs ≥ 2 points with data)."""
+    pts = [(float(x), float(y)) for x, y in points if y is not None]
+    n = len(pts)
+    sx, sy = sum(x for x, _ in pts), sum(y for _, y in pts)
+    den = n * sum(x * x for x, _ in pts) - sx**2
+    if n < 2 or den == 0:
+        return None
+    return (n * sum(x * y for x, y in pts) - sx * sy) / den
 
 
-def _first_and_last(table: pd.DataFrame, keys: list[str], column: str) -> tuple[pd.Series, pd.Series]:
-    grouped = table.dropna(subset=[column]).groupby(keys)[column]
-    return grouped.first(), grouped.last()
+def _first_and_last(values: Iterable[float | None]) -> tuple[float | None, float | None]:
+    present = [v for v in values if v is not None]
+    return (present[0], present[-1]) if present else (None, None)
+
+
+def _subject_indicators(rows: Rows) -> list[dict]:
+    """Per subject: mean score of its first and latest period with data."""
+    indicators = []
+    for subject, items in _groups(rows, lambda r: r["subject"]).items():
+        by_order = [_mean(r["score"] for r in group) for group in _groups(items, lambda r: r["order"]).values()]
+        first, last = _first_and_last(by_order)
+        indicators.append({"key": subject, "name": subject, "current": _r(last), "initial": _r(first)})
+    return indicators
 
 
 def _period_point(period: str, score, delivered, assigned) -> dict:
@@ -138,39 +169,21 @@ def _period_point(period: str, score, delivered, assigned) -> dict:
     }
 
 
-def metrics(df: pd.DataFrame) -> dict[int, dict]:
-    """Compute, in one pass, the metrics of every student present in ``df``."""
-    if df.empty:
-        return {}
-    sp = _student_periods(df)
-    trend = _slopes(sp, "student_id", "order", "score")
-    _, score = _first_and_last(sp, ["student_id"], "score")
-    skills = {c: _first_and_last(sp, ["student_id"], c) for c in RUBRIC}
-    by_subject = (
-        df.groupby(["student_id", "subject", "order"])["score"].mean().reset_index().sort_values("order")
-    )
-    subject_first, subject_last = _first_and_last(by_subject, ["student_id", "subject"], "score")
-    subjects_of = by_subject.groupby("student_id")["subject"].unique()
-
+def metrics(rows: Rows) -> dict[int, dict]:
+    """Compute, in one pass, the metrics of every student present in ``rows``."""
+    by_student = _groups(rows, lambda r: r["student_id"])
     result = {}
-    for student_id, rows in sp.groupby("student_id"):
+    for student_id, periods in _groups(_student_periods(rows), lambda r: r["student_id"]).items():
+        skills = []
+        for c in RUBRIC:
+            first, last = _first_and_last(p[c] for p in periods)
+            skills.append({"key": c, "name": SKILLS[c], "current": _r(last), "initial": _r(first)})
         result[int(student_id)] = {
-            "score": _r(score.get(student_id)),
-            "trend": _r(trend.get(student_id)),
-            "periods": [_period_point(r.period, r.score, r.delivered, r.assigned) for r in rows.itertuples()],
-            "skills": [
-                {"key": c, "name": SKILLS[c],
-                 "current": _r(skills[c][1].get(student_id)), "initial": _r(skills[c][0].get(student_id))}
-                for c in RUBRIC
-            ],
-            "subjects": sorted(
-                (
-                    {"key": s, "name": s, "current": _r(subject_last.get((student_id, s))),
-                     "initial": _r(subject_first.get((student_id, s)))}
-                    for s in subjects_of[student_id]
-                ),
-                key=lambda x: x["name"],
-            ),
+            "score": _r(_first_and_last(p["score"] for p in periods)[1]),
+            "trend": _r(_slope((p["order"], p["score"]) for p in periods)),
+            "periods": [_period_point(p["period"], p["score"], p["delivered"], p["assigned"]) for p in periods],
+            "skills": skills,
+            "subjects": _subject_indicators(by_student[student_id]),
         }
     return result
 
@@ -217,9 +230,9 @@ def _risk(alerts: list[dict]) -> str:
 
 
 # Individual profile -----------------------------------------------------------
-def student_profile(df: pd.DataFrame, student: Usuario, group: str | None, *, for_student: bool) -> dict:
+def student_profile(df: Rows, student: Usuario, group: str | None, *, for_student: bool) -> dict:
     """Full profile of a student. ``for_student`` switches the tone of the advice."""
-    m = metrics(df[df["student_id"] == student.id]).get(student.id, EMPTY)
+    m = metrics([r for r in df if r["student_id"] == student.id]).get(student.id, EMPTY)
     strength, focus = _extremes(m["skills"])
     _, weak_subject = _extremes(m["subjects"])
     alerts = _alerts(m)
@@ -230,7 +243,7 @@ def student_profile(df: pd.DataFrame, student: Usuario, group: str | None, *, fo
     goals: list[str] = []
     if focus:
         recommendations.append((STUDENT_TIP if for_student else TEACHER_STRATEGY)[focus["key"]])
-        target = min(100, int(np.ceil((focus["current"] + 10) / 5) * 5))
+        target = min(100, math.ceil((focus["current"] + 10) / 5) * 5)
         goals.append(f"Subir «{focus['name']}» de {focus['current']:.0f} a {target} en el próximo periodo.")
     if weak_subject:
         recommendations.append(
@@ -276,7 +289,7 @@ def _active_students(group: Grupo) -> list[Usuario]:
     return sorted((a for a in group.alumnos if a.activo), key=lambda a: a.nombre_completo)
 
 
-def _student_rows(df: pd.DataFrame, group: Grupo) -> list[dict]:
+def _student_rows(df: Rows, group: Grupo) -> list[dict]:
     everyone = metrics(df)
     rows = []
     for student in _active_students(group):
@@ -303,37 +316,30 @@ def _by_priority(rows: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: (RISK_ORDER[r["risk"]], r["score"] if r["score"] is not None else -1))
 
 
-def _aggregate_indicators(df: pd.DataFrame) -> tuple[list[dict], list[dict]]:
+def _aggregate_indicators(rows: Rows) -> tuple[list[dict], list[dict]]:
     """Skills and subjects of a set: mean of the first and latest period with data."""
-    if df.empty:
+    if not rows:
         return [], []
-    by_order = df.groupby("order")[[*RUBRIC, "score"]].mean()
+    by_order = list(_groups(rows, lambda r: r["order"]).values())
     skills = []
     for c in RUBRIC:
-        s = by_order[c].dropna()
-        skills.append({"key": c, "name": SKILLS[c],
-                       "current": _r(s.iloc[-1]) if len(s) else None,
-                       "initial": _r(s.iloc[0]) if len(s) else None})
-    by_subject = df.groupby(["subject", "order"])["score"].mean().reset_index().sort_values("order")
-    first, last = _first_and_last(by_subject, ["subject"], "score")
-    subjects = [{"key": s, "name": s, "current": _r(last.get(s)), "initial": _r(first.get(s))}
-                for s in sorted(df["subject"].unique())]
-    return skills, subjects
+        first, last = _first_and_last(_mean(r[c] for r in group) for group in by_order)
+        skills.append({"key": c, "name": SKILLS[c], "current": _r(last), "initial": _r(first)})
+    return skills, _subject_indicators(rows)
 
 
-def _overview(df: pd.DataFrame, rows: list[dict], title: str) -> dict:
-    periods = []
-    if not df.empty:
-        g = (
-            _student_periods(df).groupby(["order", "period"])
-            .agg(score=("score", "mean"), delivered=("delivered", "sum"), assigned=("assigned", "sum"))
-            .reset_index().sort_values("order")
+def _overview(df: Rows, rows: list[dict], title: str) -> dict:
+    periods = [
+        _period_point(
+            period,
+            _mean(p["score"] for p in items),
+            sum(p["delivered"] for p in items),
+            sum(p["assigned"] for p in items),
         )
-        periods = [_period_point(r.period, r.score, r.delivered, r.assigned) for r in g.itertuples()]
-    scores = [r["score"] for r in rows if r["score"] is not None]
-    score = _r(np.mean(scores)) if scores else None
-    series = pd.DataFrame({"k": 0, "x": range(len(periods)), "y": [p["score"] for p in periods]})
-    trend = _slopes(series, "k", "x", "y").get(0) if periods else None
+        for (_, period), items in _groups(_student_periods(df), lambda p: (p["order"], p["period"])).items()
+    ]
+    score = _r(_mean(r["score"] for r in rows))
+    trend = _slope((index, p["score"]) for index, p in enumerate(periods))
     skills, subjects = _aggregate_indicators(df)
     _, focus = _extremes(skills)
     distribution = {n: 0 for n in (*LEVELS, NO_DATA)}
@@ -387,7 +393,7 @@ def school_dashboard(db: Session, groups: list[Grupo], title: str, priority_limi
     all_rows: list[dict] = []
     summaries = []
     for group in sorted(groups, key=lambda g: (g.grado or "", g.nombre)):
-        sub = df[df["group_id"] == group.id]
+        sub = [r for r in df if r["group_id"] == group.id]
         rows = _student_rows(sub, group)
         summaries.append(_group_summary(group, _overview(sub, rows, group.nombre)))
         all_rows.extend(rows)
@@ -396,7 +402,7 @@ def school_dashboard(db: Session, groups: list[Grupo], title: str, priority_limi
     return {**overview, "groups": summaries, "priority": urgent[:priority_limit]}
 
 
-def ranking(df: pd.DataFrame, students: list[Usuario], me: int, subject: str | None) -> list[dict]:
+def ranking(df: Rows, students: list[Usuario], me: int, subject: str | None) -> list[dict]:
     """Group positions by current score. Only the requesting student's name is shown."""
     everyone = metrics(df)
     rows = []
