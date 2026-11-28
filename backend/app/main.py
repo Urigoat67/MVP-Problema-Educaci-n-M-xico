@@ -7,21 +7,32 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import get_db, init_db
+from app.db import get_db, init_db, startup_lock
 from app.routers import analytics, auth, challenges, evaluations, grupos, media, planteles, reels, results, users
 from app.services.storage import get_storage_backend
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_db()
+def bootstrap() -> None:
+    """Create schema and seed demo data, safe when several replicas start at once."""
     from app.seed import seed
 
-    seed()
+    with startup_lock():
+        try:
+            init_db()
+            seed()
+        except IntegrityError:
+            # A peer without the lock (older image) won the race: its rows exist now.
+            init_db()
+            seed()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    bootstrap()
     yield
 
 

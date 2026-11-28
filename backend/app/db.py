@@ -1,4 +1,5 @@
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 
 from sqlalchemy import Engine, create_engine, event, inspect, make_url, text
 from sqlalchemy.schema import CreateColumn
@@ -45,6 +46,28 @@ def build_engine(url: str) -> Engine:
 
 engine = build_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
+
+
+# Arbitrary constant shared by every replica of this app.
+STARTUP_LOCK_KEY = 727_274_001
+
+
+@contextmanager
+def startup_lock() -> Iterator[None]:
+    """Serialize schema creation + seed across replicas booting at the same time.
+
+    Postgres: session-level advisory lock (released on unlock or disconnect).
+    SQLite: single process, nothing to lock.
+    """
+    if engine.dialect.name != "postgresql":
+        yield
+        return
+    with engine.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(:key)"), {"key": STARTUP_LOCK_KEY})
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": STARTUP_LOCK_KEY})
 
 
 def get_db() -> Generator[Session, None, None]:
