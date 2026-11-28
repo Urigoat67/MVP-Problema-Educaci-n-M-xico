@@ -11,5 +11,10 @@ httpx==0.28.1
 Pillow==11.1.0
 edge-tts==7.3.1
 pydub==0.25.1
+openpyxl==3.1.5
+psycopg[binary]==3.2.4
+# Educational analytics (services/analytics.py).
 numpy==2.5.5
 pandas==2.2.3
+# Only imported when STORAGE_BACKEND=s3 (lazy import in services/storage.py).
+boto3==1.36.0

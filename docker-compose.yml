@@ -1,16 +1,37 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aula}
+      POSTGRES_USER: ${POSTGRES_USER:-aula}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aula_dev_password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build: ./backend
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: sqlite:////data/aula.db
+      DATABASE_URL: postgresql://${POSTGRES_USER:-aula}:${POSTGRES_PASSWORD:-aula_dev_password}@postgres:5432/${POSTGRES_DB:-aula}
       SECRET_KEY: dev-secret-no-usar-en-produccion
       CORS_ORIGINS: '["http://localhost:3000"]'
+      # app/reels/page.tsx todavía no manda token (y <video src> no puede): modo demo.
+      REELS_REQUIRE_AUTH: "false"
+      STORAGE_BACKEND: local
+      MEDIA_DIR: /app/media
     volumes:
       - ./backend:/app
-      - aula-data:/data
+      - aula-media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   frontend:
     build:
@@ -31,4 +52,5 @@ services:
       - ./tsconfig.json:/app/tsconfig.json
 
 volumes:
-  aula-data:
+  postgres-data:
+  aula-media:

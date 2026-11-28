@@ -1,3 +1,4 @@
+import bcrypt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -8,6 +9,15 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import Rol, Usuario
 from app.security import hash_password
+
+
+_real_gensalt = bcrypt.gensalt
+
+
+@pytest.fixture(autouse=True)
+def fast_bcrypt(monkeypatch):
+    """Tests only: cheap bcrypt rounds. Production keeps the library default (12)."""
+    monkeypatch.setattr(bcrypt, "gensalt", lambda rounds=4, prefix=b"2b": _real_gensalt(4, prefix))
 
 
 @pytest.fixture

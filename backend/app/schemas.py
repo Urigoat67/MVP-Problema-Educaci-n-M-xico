@@ -1,8 +1,11 @@
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, UrlConstraints, computed_field, model_validator
+from pydantic_core import Url
 
-from app.models import Materia, Rol
+from app.config import settings
+from app.models import MediaCategory, Rol
 
 
 class ORMModel(BaseModel):
@@ -21,19 +24,26 @@ class PlantelBase(BaseModel):
     clave: str = Field(min_length=1, max_length=50)
 
 
+JOIN_CODE_PATTERN = r"^[A-Za-z0-9-]{4,32}$"
+
+
 class PlantelCreate(PlantelBase):
-    pass
+    join_code: str | None = Field(default=None, pattern=JOIN_CODE_PATTERN)
+    allow_self_registration: bool = True
 
 
 class PlantelUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=200)
     clave: str | None = Field(default=None, min_length=1, max_length=50)
     activo: bool | None = None
+    allow_self_registration: bool | None = None
 
 
 class PlantelOut(ORMModel, PlantelBase):
     id: int
     activo: bool
+    join_code: str | None
+    allow_self_registration: bool
     created_at: datetime
 
 
@@ -62,19 +72,63 @@ class UserOut(ORMModel, UserBase):
     id: int
     plantel_id: int | None
     activo: bool
+    must_change_password: bool
     created_at: datetime
 
 
 class MeOut(UserOut):
-    plantel_nombre: str | None = None
+    school_name: str | None = None
+
+
+# Registration --------------------------------------------------------------
+Username = Annotated[str, Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9._-]+$")]
+Password = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+class SchoolRegistration(BaseModel):
+    school_name: str = Field(min_length=1, max_length=200)
+    school_code: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9._-]+$")
+    full_name: str = Field(min_length=1, max_length=200)
+    username: Username
+    email: EmailStr
+    password: Password
+
+
+class UserRegistration(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
+    username: Username
+    email: EmailStr | None = None
+    password: Password
+    role: Rol
+    school_code: str = Field(min_length=3, max_length=50)
+    group_id: int | None = None
+    group_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class AuthResponse(Token):
+    user: UserOut
+
+
+class SchoolRegistrationOut(AuthResponse):
+    plantel: PlantelOut
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
+class PasswordReset(BaseModel):
+    user_ids: list[int] = Field(default_factory=list, max_length=1000)
+    grupo_id: int | None = None
 
 
 # Grupo ---------------------------------------------------------------------
 class GrupoBase(BaseModel):
     nombre: str = Field(min_length=1, max_length=100)
     grado: str | None = Field(default=None, max_length=20)
-    materia: str | None = Field(default=None, max_length=30)
-    horario: str | None = Field(default=None, max_length=30)
+    subject: str | None = Field(default=None, max_length=30)
+    schedule: str | None = Field(default=None, max_length=30)
 
 
 class GrupoCreate(GrupoBase):
@@ -85,8 +139,8 @@ class GrupoCreate(GrupoBase):
 class GrupoUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=100)
     grado: str | None = Field(default=None, max_length=20)
-    materia: str | None = Field(default=None, max_length=30)
-    horario: str | None = Field(default=None, max_length=30)
+    subject: str | None = Field(default=None, max_length=30)
+    schedule: str | None = Field(default=None, max_length=30)
     docente_id: int | None = None
     activo: bool | None = None
 
@@ -97,10 +151,10 @@ class GrupoOut(ORMModel, GrupoBase):
     docente_id: int | None
     activo: bool
     created_at: datetime
-    total_alumnos: int = 0
+    student_count: int = 0
 
 
-class AlumnoOut(ORMModel):
+class StudentOut(ORMModel):
     id: int
     nombre_completo: str
 
@@ -123,201 +177,258 @@ class ReelOut(ORMModel):
 
 
 
-# Resultado -----------------------------------------------------------------
-class ResultadoCreate(BaseModel):
-    alumno_id: int | None = None
-    grupo_id: int | None = None
-    reto: str = Field(min_length=1, max_length=100)
-    materia: Materia
-    periodo: str | None = Field(default=None, min_length=1, max_length=50)
-    entregado: bool = True
-    comprension: int | None = Field(default=None, ge=0, le=2)
-    datos: int | None = Field(default=None, ge=0, le=2)
-    operaciones: int | None = Field(default=None, ge=0, le=3)
-    conclusion: int | None = Field(default=None, ge=0, le=3)
-
-    @model_validator(mode="after")
-    def _rubrica_completa(self) -> "ResultadoCreate":
-        valores = (self.comprension, self.datos, self.operaciones, self.conclusion)
-        if self.entregado and any(v is None for v in valores):
-            raise ValueError("Un reto entregado necesita los cuatro criterios de la rúbrica.")
-        if not self.entregado and any(v is not None for v in valores):
-            raise ValueError("Un reto no entregado no lleva puntajes.")
-        return self
+# Media ---------------------------------------------------------------------
+MediaVisibility = Literal["private", "plantel", "public"]
+HttpsUrl = Annotated[Url, UrlConstraints(max_length=500, allowed_schemes=["https"])]
 
 
-class ResultadoOut(ORMModel):
-    id: int
-    alumno_id: int
-    grupo_id: int
-    reto: str
-    materia: str
-    periodo: str
-    fecha: datetime
-    entregado: bool
-    comprension: int | None
-    datos: int | None
-    operaciones: int | None
-    conclusion: int | None
-    fuente: str
+class MediaMetadata(BaseModel):
+    category: MediaCategory
+    visibility: MediaVisibility = "plantel"
+    entity_type: str | None = Field(default=None, max_length=40)
+    entity_id: str | None = Field(default=None, max_length=64)
+    title: str | None = Field(default=None, max_length=200)
+    notes_text: str | None = Field(default=None, max_length=1000)
+    plantel_id: int | None = None  # honored only for admin
 
 
-# Analítica -----------------------------------------------------------------
-class Alerta(BaseModel):
-    tipo: str
-    mensaje: str
+class ExternalLinkCreate(MediaMetadata):
+    url: HttpsUrl
+    mime_type: str = Field(default="text/html", max_length=100)
 
 
-class PuntoPeriodo(BaseModel):
-    periodo: str
-    puntaje: float | None
-    participacion: float
-    entregados: int
-    asignados: int
+class PresignUploadRequest(MediaMetadata):
+    filename: str = Field(min_length=1, max_length=255)
+    content_type: str = Field(max_length=100)
+    size_bytes: int = Field(gt=0)
 
 
-class Indicador(BaseModel):
-    clave: str
-    nombre: str
-    actual: float | None
-    inicial: float | None
+class MediaAssetOut(ORMModel):
+    id: str
+    plantel_id: int | None
+    owner_id: int | None
+    category: str
+    entity_type: str | None
+    entity_id: str | None
+    storage_provider: str
+    original_filename: str
+    mime_type: str
+    size_bytes: int
+    visibility: str
+    title: str | None
+    notes_text: str | None
+    created_at: datetime
+
+    @computed_field
+    @property
+    def dispatch_url(self) -> str:
+        return f"{settings.api_v1_prefix}/media/{self.id}/file"
 
 
-class PerfilAlumno(BaseModel):
-    alumno_id: int
-    nombre: str
-    grupo: str | None
-    puntaje: float | None
-    nivel: str
-    participacion: float
-    tendencia: float | None
-    riesgo: str
-    periodos: list[PuntoPeriodo]
-    materias: list[Indicador]
-    habilidades: list[Indicador]
-    fortaleza: Indicador | None
-    area_de_mejora: Indicador | None
-    materia_a_reforzar: str | None
-    alertas: list[Alerta]
-    recomendaciones: list[str]
-    metas: list[str]
-    reto_sugerido: "RetoResumen | None" = None
-    retos_completados: list[int] = []
+class PresignUploadOut(BaseModel):
+    asset: MediaAssetOut
+    upload_url: str
+    method: str = "PUT"
+    headers: dict[str, str]
+    expires_in: int
 
 
-class FilaAlumno(BaseModel):
-    alumno_id: int
-    nombre: str
-    grupo_id: int
-    grupo: str
-    puntaje: float | None
-    nivel: str
-    participacion: float
-    tendencia: float | None
-    riesgo: str
-    area_de_mejora: str | None
-    alertas: list[Alerta]
+class MediaUrlOut(BaseModel):
+    asset_id: str
+    provider: str
+    url: str
+    mime_type: str
+    expires_in: int | None
 
 
-class ResumenGrupo(BaseModel):
-    grupo_id: int
-    nombre: str
-    grado: str | None
-    docente: str | None
-    alumnos: int
-    puntaje: float | None
-    nivel: str
-    participacion: float
-    tendencia: float | None
-    en_riesgo: int
-
-
-class Panorama(BaseModel):
-    """Bloque común a los tableros de grupo, docente y plantel."""
-
-    titulo: str
-    alumnos: int
-    puntaje: float | None
-    nivel: str
-    participacion: float
-    tendencia: float | None
-    en_riesgo: int
-    distribucion_niveles: dict[str, int]
-    periodos: list[PuntoPeriodo]
-    materias: list[Indicador]
-    habilidades: list[Indicador]
-    estrategia: str | None
-    nota: str
-
-
-class TableroGrupo(Panorama):
-    grupo: ResumenGrupo
-    filas: list[FilaAlumno]
-
-
-class TableroEscuela(Panorama):
-    grupos: list[ResumenGrupo]
-    prioritarios: list[FilaAlumno]
-
-
-class FilaClasificacion(BaseModel):
-    posicion: int
-    nombre: str
-    puntos: float
-    yo: bool
-
-
-# Retos y evaluación --------------------------------------------------------
-class RetoResumen(ORMModel):
+# Challenges and evaluation ---------------------------------------------------
+class ChallengeSummary(ORMModel):
     id: int
     slug: str
-    titulo: str
-    materias: list[str]
+    title: str
+    subjects: list[str]
 
 
-class EjemploOut(BaseModel):
-    propuesta: dict[str, str]
-    pregunta: str = ""
+class ChallengeExample(BaseModel):
+    proposal: dict[str, str]
+    question: str = ""
 
 
-class RetoOut(RetoResumen):
-    lectura: str | None
-    consigna: str
-    enunciado: str
-    ejemplos: list[EjemploOut]
+class ChallengeOut(ChallengeSummary):
+    reading: str | None
+    prompt: str
+    statement: str
+    examples: list[ChallengeExample]
 
 
-Propuesta = dict[str, str]
-
-
-class PropuestaIn(BaseModel):
-    reto_id: int
-    propuesta: Propuesta
-    pregunta: str = Field(default="", max_length=600)
+class ProposalIn(BaseModel):
+    challenge_id: int
+    proposal: dict[str, str]
+    question: str = Field(default="", max_length=600)
 
     @model_validator(mode="after")
-    def _longitudes(self) -> "PropuestaIn":
-        if any(len(v) > 1500 for v in self.propuesta.values()):
+    def _check_lengths(self) -> "ProposalIn":
+        if any(len(v) > 1500 for v in self.proposal.values()):
             raise ValueError("Cada parte de la propuesta admite hasta 1500 caracteres.")
         return self
 
 
-class PistaIn(BaseModel):
-    propuesta: Propuesta
+class HintIn(BaseModel):
+    proposal: dict[str, str]
 
 
-class Seccion(BaseModel):
-    titulo: str
-    texto: str
+class PromptSection(BaseModel):
+    title: str
+    text: str
 
 
-class EvaluacionOut(BaseModel):
-    puntajes: dict[str, int]
-    observaciones: dict[str, str]
-    acierto: str
-    siguiente_paso: str
-    fuente: str
-    resultado_id: int | None = None
+class EvaluationOut(BaseModel):
+    scores: dict[str, int]
+    observations: dict[str, str]
+    strength: str
+    next_step: str
+    source: str
+    result_id: int | None = None
 
 
-PerfilAlumno.model_rebuild()
+# Results ---------------------------------------------------------------------
+class ResultCreate(BaseModel):
+    student_id: int
+    group_id: int
+    challenge_title: str = Field(min_length=1, max_length=120)
+    subject: str = Field(min_length=1, max_length=30)
+    period: str | None = Field(default=None, min_length=1, max_length=50)
+    delivered: bool = True
+    understanding: int | None = Field(default=None, ge=0, le=2)
+    data: int | None = Field(default=None, ge=0, le=2)
+    strategy: int | None = Field(default=None, ge=0, le=3)
+    conclusion: int | None = Field(default=None, ge=0, le=3)
+
+    @model_validator(mode="after")
+    def _complete_rubric(self) -> "ResultCreate":
+        values = (self.understanding, self.data, self.strategy, self.conclusion)
+        if self.delivered and any(v is None for v in values):
+            raise ValueError("Un reto entregado necesita los cuatro criterios de la rúbrica.")
+        if not self.delivered and any(v is not None for v in values):
+            raise ValueError("Un reto no entregado no lleva puntajes.")
+        return self
+
+
+class ResultOut(ORMModel):
+    id: int
+    student_id: int
+    group_id: int
+    challenge_id: int | None
+    challenge_title: str
+    subject: str
+    period: str
+    recorded_at: datetime
+    delivered: bool
+    understanding: int | None
+    data: int | None
+    strategy: int | None
+    conclusion: int | None
+    source: str
+
+
+# Analytics -------------------------------------------------------------------
+class Alert(BaseModel):
+    type: str
+    message: str
+
+
+class PeriodPoint(BaseModel):
+    period: str
+    score: float | None
+    participation: float
+    delivered: int
+    assigned: int
+
+
+class Indicator(BaseModel):
+    key: str
+    name: str
+    current: float | None
+    initial: float | None
+
+
+class StudentProfile(BaseModel):
+    student_id: int
+    name: str
+    group: str | None
+    score: float | None
+    level: str
+    participation: float
+    trend: float | None
+    risk: str
+    periods: list[PeriodPoint]
+    subjects: list[Indicator]
+    skills: list[Indicator]
+    strength: Indicator | None
+    focus_area: Indicator | None
+    focus_subject: str | None
+    alerts: list[Alert]
+    recommendations: list[str]
+    goals: list[str]
+    suggested_challenge: ChallengeSummary | None = None
+    completed_challenges: list[int] = []
+
+
+class StudentRow(BaseModel):
+    student_id: int
+    name: str
+    group_id: int
+    group: str
+    score: float | None
+    level: str
+    participation: float
+    trend: float | None
+    risk: str
+    focus_area: str | None
+    alerts: list[Alert]
+
+
+class GroupSummary(BaseModel):
+    group_id: int
+    name: str
+    grade: str | None
+    teacher: str | None
+    students: int
+    score: float | None
+    level: str
+    participation: float
+    trend: float | None
+    at_risk: int
+
+
+class Overview(BaseModel):
+    title: str
+    students: int
+    score: float | None
+    level: str
+    participation: float
+    trend: float | None
+    at_risk: int
+    level_distribution: dict[str, int]
+    periods: list[PeriodPoint]
+    subjects: list[Indicator]
+    skills: list[Indicator]
+    strategy: str | None
+    note: str
+
+
+class GroupDashboard(Overview):
+    group: GroupSummary
+    rows: list[StudentRow]
+
+
+class SchoolDashboard(Overview):
+    groups: list[GroupSummary]
+    priority: list[StudentRow]
+
+
+class RankingRow(BaseModel):
+    position: int
+    name: str
+    points: float
+    me: bool

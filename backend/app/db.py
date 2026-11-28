@@ -1,6 +1,7 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import Engine, create_engine, event, inspect, make_url, text
+from sqlalchemy.schema import CreateColumn
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -10,11 +11,39 @@ class Base(DeclarativeBase):
     pass
 
 
-connect_args = (
-    {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-)
+def normalize_database_url(url: str) -> str:
+    """Force the psycopg 3 driver for ``postgres://`` / ``postgresql://`` URLs.
 
-engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
+    Managed providers usually hand out ``postgres://...``, which SQLAlchemy
+    rejects, and bare ``postgresql://`` would try psycopg2 (not installed).
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def build_engine(url: str) -> Engine:
+    url = normalize_database_url(url)
+    if not url.startswith("sqlite"):
+        # Moderate pool: free Postgres plans allow few connections.
+        return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+
+    sqlite_engine = create_engine(url, connect_args={"check_same_thread": False})
+    is_file = make_url(url).database not in (None, "", ":memory:")
+
+    @event.listens_for(sqlite_engine, "connect")
+    def _sqlite_pragmas(dbapi_conn, _record) -> None:
+        cursor = dbapi_conn.cursor()
+        if is_file:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+    return sqlite_engine
+
+
+engine = build_engine(settings.database_url)
 SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
@@ -30,16 +59,27 @@ def init_db() -> None:
     from app import models  # noqa: F401  (registra los modelos en Base.metadata)
 
     Base.metadata.create_all(bind=engine)
-    _agregar_columnas_nuevas()
+    add_missing_columns(engine)
 
 
-def _agregar_columnas_nuevas() -> None:
-    """Sin Alembic: agrega columnas anulables que falten en tablas ya existentes."""
-    inspector = inspect(engine)
-    with engine.begin() as conn:
-        for tabla in Base.metadata.sorted_tables:
-            existentes = {c["name"] for c in inspector.get_columns(tabla.name)}
-            for columna in tabla.columns:
-                if columna.name not in existentes and columna.nullable:
-                    tipo = columna.type.compile(dialect=engine.dialect)
-                    conn.execute(text(f'ALTER TABLE {tabla.name} ADD COLUMN "{columna.name}" {tipo}'))
+def add_missing_columns(bind: Engine) -> None:
+    """Additive-only schema sync for tables that already exist.
+
+    ``create_all`` never alters existing tables, so new nullable/defaulted
+    columns (and their indexes) are added here. Not a migration tool: it never
+    drops, renames or retypes anything. Switch to Alembic once prod has real data.
+    """
+    inspector = inspect(bind)
+    existing_tables = set(inspector.get_table_names())
+    with bind.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing_tables:
+                continue
+            current = {col["name"] for col in inspector.get_columns(table.name)}
+            for column in table.columns:
+                if column.name in current:
+                    continue
+                ddl = CreateColumn(column).compile(dialect=bind.dialect)
+                conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {ddl}"))
+            for index in table.indexes:
+                index.create(conn, checkfirst=True)
