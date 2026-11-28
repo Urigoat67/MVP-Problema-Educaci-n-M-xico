@@ -12,7 +12,11 @@ export default async function LoginPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const query = await searchParams;
-  const tab = TABS.find(item => item === query.tab) ?? 'login';
+  // ?tab=personal -> "Crear cuenta" with the "Sin escuela" section open.
+  const personal = query.tab === 'personal';
+  const tab = personal ? 'register' : TABS.find(item => item === query.tab) ?? 'login';
   const next = typeof query.next === 'string' ? query.next : undefined;
-  return <Shell><AuthForms key={tab} initialTab={tab} next={next} /></Shell>;
+  return <Shell>
+    <AuthForms key={String(query.tab)} initialTab={tab} registerMode={personal ? 'personal' : 'school'} next={next} />
+  </Shell>;
 }

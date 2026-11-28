@@ -7,6 +7,7 @@ export default function Home() {
       <div className="tool-row hero-actions">
         <Link className="action light" href="/login">Iniciar sesión</Link>
         <Link className="action" href="/login?tab=register">Crear cuenta</Link>
+        <Link className="action" href="/login?tab=personal">Crear cuenta sin escuela</Link>
         <Link className="action" href="/login?tab=school">Registrar mi escuela</Link>
       </div>
     </section>

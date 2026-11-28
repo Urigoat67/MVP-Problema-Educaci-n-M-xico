@@ -30,6 +30,14 @@ def is_admin(user: Usuario) -> bool:
     return user.rol == Rol.ADMIN.value
 
 
+def is_independent(user: Usuario) -> bool:
+    """Docente/alumno registered without a school: only personal resources.
+
+    Never true for director/admin, so a director without plantel stays locked (S7).
+    """
+    return user.plantel_id is None and user.rol in MANAGED_ROLES
+
+
 def tenant_id(user: Usuario) -> int:
     """Plantel of a non-admin user. A non-admin without plantel passes nothing."""
     if user.plantel_id is None:
@@ -172,10 +180,14 @@ _UPLOAD_CATEGORIES = {
 
 
 def ensure_can_upload_media(current: Usuario, category: str, visibility: str) -> None:
-    """Admin: any category. Alumno: own notes/attachments, never ``public``."""
+    """Admin: any category. Alumno: own notes/attachments, never ``public``.
+
+    Independent accounts pass without a plantel; the router forces ``private``.
+    """
     if is_admin(current):
         return
-    tenant_id(current)
+    if not is_independent(current):
+        tenant_id(current)
     if category not in _UPLOAD_CATEGORIES.get(current.rol, ()):
         raise forbidden()
     if current.rol == Rol.ALUMNO.value and visibility == "public":
@@ -191,6 +203,8 @@ def visible_media_filter(current: Usuario) -> ColumnElement[bool] | None:
     """
     if is_admin(current):
         return None
+    if is_independent(current):
+        return MediaAsset.owner_id == current.id
     plantel_id = tenant_id(current)
     same_plantel = MediaAsset.plantel_id == plantel_id
     if current.rol == Rol.DIRECTOR.value:

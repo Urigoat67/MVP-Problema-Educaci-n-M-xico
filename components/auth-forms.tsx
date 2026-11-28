@@ -7,6 +7,7 @@ import { useAuth } from '@/components/auth-provider';
 import { ApiError, homeForRole, type AuthUser, type PlantelInfo } from '@/lib/api';
 
 export type AuthTab = 'login' | 'register' | 'school';
+export type RegisterMode = 'school' | 'personal';
 
 const TABS: { id: AuthTab; label: string }[] = [
   { id: 'login', label: 'Iniciar sesión' },
@@ -100,8 +101,56 @@ function LoginForm({ onDone }: { onDone(user: AuthUser): void }) {
   </form>;
 }
 
-// --- Register docente / alumno --------------------------------------------------
-function RegisterForm({ onDone }: { onDone(user: AuthUser): void }) {
+// --- Register: with a school code or personal (no school) ---------------------------
+function RegisterPanel({ initialMode, onDone }: { initialMode: RegisterMode; onDone(user: AuthUser): void }) {
+  const [mode, setMode] = useState<RegisterMode>(initialMode);
+  return <>
+    <div className="segmented" role="group" aria-label="Tipo de cuenta">
+      <button type="button" aria-pressed={mode === 'school'} onClick={() => setMode('school')}>Con mi escuela</button>
+      <button type="button" aria-pressed={mode === 'personal'} onClick={() => setMode('personal')}>Sin escuela</button>
+    </div>
+    {mode === 'school' ? <SchoolCodeForm onDone={onDone} /> : <IndependentForm onDone={onDone} />}
+  </>;
+}
+
+function RoleChoice({ role, onChange }: { role: 'alumno' | 'docente'; onChange(role: 'alumno' | 'docente'): void }) {
+  return <fieldset className="role-choice">
+    <legend>Soy</legend>
+    {(['alumno', 'docente'] as const).map(option => <label key={option}>
+      <input type="radio" name="role" value={option} checked={role === option} onChange={() => onChange(option)} />
+      {option === 'alumno' ? 'Alumno' : 'Docente'}
+    </label>)}
+  </fieldset>;
+}
+
+function IndependentForm({ onDone }: { onDone(user: AuthUser): void }) {
+  const { registerIndependent } = useAuth();
+  const { pending, error, setError, run } = useSubmit();
+  const [role, setRole] = useState<'alumno' | 'docente'>('alumno');
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (!passwordsMatch(form)) return setError('Las contraseñas no coinciden.');
+    void run(async () => onDone(await registerIndependent({
+      email: text(form, 'email'),
+      password: String(form.get('password')),
+      role,
+    })));
+  }
+
+  return <form className="form" onSubmit={submit}>
+    <p className="hint">Usa la plataforma por tu cuenta: retos, actividades, reels y tus apuntes privados.</p>
+    <RoleChoice role={role} onChange={setRole} />
+    <label>Correo<input name="email" type="email" maxLength={200} autoComplete="email" required /></label>
+    <PasswordFields />
+    <FormError message={error} />
+    <button className="action" disabled={pending}>{pending ? 'Creando cuenta…' : 'Crear cuenta personal'}</button>
+    <p className="hint">Entrarás con tu correo y contraseña.</p>
+  </form>;
+}
+
+function SchoolCodeForm({ onDone }: { onDone(user: AuthUser): void }) {
   const { registerUser } = useAuth();
   const { pending, error, setError, run } = useSubmit();
   const [role, setRole] = useState<'alumno' | 'docente'>('alumno');
@@ -124,13 +173,7 @@ function RegisterForm({ onDone }: { onDone(user: AuthUser): void }) {
   }
 
   return <form className="form" onSubmit={submit}>
-    <fieldset className="role-choice">
-      <legend>Soy</legend>
-      {(['alumno', 'docente'] as const).map(option => <label key={option}>
-        <input type="radio" name="role" value={option} checked={role === option} onChange={() => setRole(option)} />
-        {option === 'alumno' ? 'Alumno' : 'Docente'}
-      </label>)}
-    </fieldset>
+    <RoleChoice role={role} onChange={setRole} />
     <label>Código de tu escuela<input name="school_code" minLength={3} maxLength={50} autoCapitalize="characters" spellCheck={false} placeholder="Ej. ESC-7X9K" required /></label>
     <p className="hint">Pídeselo a tu dirección o docente.</p>
     <label>Nombre completo<input name="full_name" maxLength={200} autoComplete="name" required /></label>
@@ -216,7 +259,9 @@ export function ChangePasswordForm({ onDone, required = false }: { onDone(): voi
 }
 
 // --- Container ---------------------------------------------------------------------
-export function AuthForms({ initialTab = 'login', next, aside }: { initialTab?: AuthTab; next?: string; aside?: ReactNode }) {
+export function AuthForms({ initialTab = 'login', registerMode = 'school', next, aside }: {
+  initialTab?: AuthTab; registerMode?: RegisterMode; next?: string; aside?: ReactNode;
+}) {
   const router = useRouter();
   const { user } = useAuth();
   const [tab, setTab] = useState<AuthTab>(initialTab);
@@ -240,7 +285,7 @@ export function AuthForms({ initialTab = 'login', next, aside }: { initialTab?: 
           onClick={() => setTab(item.id)}>{item.label}</button>)}
       </div>
       {tab === 'login' && <LoginForm onDone={finish} />}
-      {tab === 'register' && <RegisterForm onDone={finish} />}
+      {tab === 'register' && <RegisterPanel initialMode={registerMode} onDone={finish} />}
       {tab === 'school' && <SchoolForm onDone={(_, school) => setCreatedSchool(school)} />}
     </>;
   })();
@@ -252,7 +297,7 @@ export function AuthForms({ initialTab = 'login', next, aside }: { initialTab?: 
       <p>{tab === 'school'
         ? 'Da de alta tu plantel en minutos y comparte el código con tu comunidad.'
         : tab === 'register'
-          ? 'Únete a tu escuela con el código que te compartieron.'
+          ? 'Únete a tu escuela con su código o úsala por tu cuenta, sin escuela.'
           : 'Ingresa con tu usuario o correo.'}</p>
     </div>}
     <div className="card">

@@ -10,6 +10,7 @@ import {
   setStoredToken,
   type AuthResponse,
   type AuthUser,
+  type IndependentRegistrationPayload,
   type PlantelInfo,
   type SchoolRegistrationPayload,
   type SchoolRegistrationResponse,
@@ -23,6 +24,7 @@ type AuthContextValue = {
   loading: boolean;
   login(usernameOrEmail: string, password: string): Promise<AuthUser>;
   registerUser(payload: UserRegistrationPayload): Promise<AuthUser>;
+  registerIndependent(payload: IndependentRegistrationPayload): Promise<AuthUser>;
   registerSchool(payload: SchoolRegistrationPayload): Promise<{ user: AuthUser; school: PlantelInfo }>;
   changePassword(currentPassword: string, newPassword: string): Promise<void>;
   logout(): void;
@@ -99,6 +101,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return startSession(res.access_token, res.user);
   }, [startSession]);
 
+  const registerIndependent = useCallback(async (payload: IndependentRegistrationPayload) => {
+    const res = await apiFetch<AuthResponse>(`${API_PREFIX}/auth/register-independent`, {
+      method: 'POST',
+      auth: false,
+      body: JSON.stringify(payload),
+    });
+    return startSession(res.access_token, res.user);
+  }, [startSession]);
+
   const registerSchool = useCallback(async (payload: SchoolRegistrationPayload) => {
     const res = await apiFetch<SchoolRegistrationResponse>(`${API_PREFIX}/auth/register-school`, {
       method: 'POST',
@@ -117,8 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser]);
 
   const value = useMemo<AuthContextValue>(() => ({
-    user, token, loading, login, registerUser, registerSchool, changePassword, logout, refreshUser,
-  }), [user, token, loading, login, registerUser, registerSchool, changePassword, logout, refreshUser]);
+    user, token, loading, login, registerUser, registerIndependent, registerSchool, changePassword, logout, refreshUser,
+  }), [user, token, loading, login, registerUser, registerIndependent, registerSchool, changePassword, logout, refreshUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

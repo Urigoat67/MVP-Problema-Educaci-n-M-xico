@@ -54,6 +54,14 @@ export type UserRegistrationPayload = {
   group_name?: string | null;
 };
 
+/** IndependentRegistration (POST /auth/register-independent): account without a school. */
+export type IndependentRegistrationPayload = {
+  email: string;
+  password: string;
+  role: Extract<UserRole, 'docente' | 'alumno'>;
+  full_name?: string | null;
+};
+
 /** SchoolRegistration (POST /auth/register-school) */
 export type SchoolRegistrationPayload = {
   school_name: string;
@@ -179,6 +187,11 @@ function filenameFrom(disposition: string | null): string {
 export async function apiDownload(path: string, options?: ApiOptions): Promise<{ blob: Blob; filename: string; headers: Headers }> {
   const res = await request(path, options);
   return { blob: await res.blob(), filename: filenameFrom(res.headers.get('Content-Disposition')), headers: res.headers };
+}
+
+/** Docente/alumno without a school: only personal resources (backend permissions.is_independent). */
+export function isIndependent(user: AuthUser): boolean {
+  return user.plantel_id === null && (user.rol === 'docente' || user.rol === 'alumno');
 }
 
 /** Portal home for each role. Admin has no dedicated portal yet. */

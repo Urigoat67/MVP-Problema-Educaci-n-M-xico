@@ -42,6 +42,8 @@ Leyenda: ✅ todo · 🏫 solo su plantel · 👥 solo sus grupos/alumnos · �
 | `GET /media`, `/media/{id}/url`, `/media/{id}/file` | ✅ (`?plantel_id`) | 🏫 todo su plantel | 🏫 propios + `content_photo`/`reel_video` no privados + `student_note`/`submission_attachment` de **alumnos de sus grupos** | 👤 propios + 🏫 `content_photo`/`reel_video` con `visibility` `plantel`/`public` | `visible_media_filter` en el `WHERE` / `can_access_media`; ajeno → 403 "Fuera de tu plantel." |
 | `DELETE /media/{id}` | ✅ | 🏫 | 👤 solo propios | 👤 solo propios | `can_access_media` + `ensure_can_delete_media` |
 
+**Cuenta independiente** (`is_independent`: docente/alumno con `plantel_id NULL`, creada con `POST /auth/register-independent`): reels → 👤 solo propios (crear/listar/ver); media → 👤 solo propios, `visibility` forzada a `private`, categorías según su rol; usuarios, grupos y planteles → 403. Nadie de una escuela ve sus recursos ni viceversa.
+
 **Media**: `reel_video` solo lo crea el sistema (o admin). `public` hoy equivale a `plantel` (reservado para acceso sin login a futuro). `/media/{id}/file?signature=` (JWT con claim `media=<id>`, 15 min, emitido por `/url` tras validar permiso) permite `<img>`/`<video src>` sin header; una firma no sirve para otro asset ni como Bearer.
 
 **Reels configurable**: `REELS_REQUIRE_AUTH` (default `true` → 401 sin token). Con `false` (solo `docker-compose.yml` dev, porque `app/reels/page.tsx` no manda token y `<video src>` no puede mandar headers) el anónimo crea y ve **solo reels anónimos** (`user_id IS NULL`); nunca los de un plantel.
