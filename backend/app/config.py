@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     seed_admin_username: str = "admin"
     seed_admin_password: str = "AdminAula2026"
 
-    # Reels
+    # Reels. False = anonymous access allowed (legacy demo page without login).
+    reels_require_auth: bool = True
     media_dir: str = "./media"
     reel_fps: int = 24
     reel_width: int = 720

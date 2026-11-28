@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -21,19 +22,26 @@ class PlantelBase(BaseModel):
     clave: str = Field(min_length=1, max_length=50)
 
 
+JOIN_CODE_PATTERN = r"^[A-Za-z0-9-]{4,32}$"
+
+
 class PlantelCreate(PlantelBase):
-    pass
+    join_code: str | None = Field(default=None, pattern=JOIN_CODE_PATTERN)
+    allow_self_registration: bool = True
 
 
 class PlantelUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=200)
     clave: str | None = Field(default=None, min_length=1, max_length=50)
     activo: bool | None = None
+    allow_self_registration: bool | None = None
 
 
 class PlantelOut(ORMModel, PlantelBase):
     id: int
     activo: bool
+    join_code: str | None
+    allow_self_registration: bool
     created_at: datetime
 
 
@@ -62,7 +70,51 @@ class UserOut(ORMModel, UserBase):
     id: int
     plantel_id: int | None
     activo: bool
+    must_change_password: bool
     created_at: datetime
+
+
+# Registration --------------------------------------------------------------
+Username = Annotated[str, Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9._-]+$")]
+Password = Annotated[str, Field(min_length=8, max_length=128)]
+
+
+class SchoolRegistration(BaseModel):
+    school_name: str = Field(min_length=1, max_length=200)
+    school_code: str = Field(min_length=3, max_length=50, pattern=r"^[A-Za-z0-9._-]+$")
+    full_name: str = Field(min_length=1, max_length=200)
+    username: Username
+    email: EmailStr
+    password: Password
+
+
+class UserRegistration(BaseModel):
+    full_name: str = Field(min_length=1, max_length=200)
+    username: Username
+    email: EmailStr | None = None
+    password: Password
+    role: Rol
+    school_code: str = Field(min_length=3, max_length=50)
+    group_id: int | None = None
+    group_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class AuthResponse(Token):
+    user: UserOut
+
+
+class SchoolRegistrationOut(AuthResponse):
+    plantel: PlantelOut
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+
+class PasswordReset(BaseModel):
+    user_ids: list[int] = Field(default_factory=list, max_length=1000)
+    grupo_id: int | None = None
 
 
 # Grupo ---------------------------------------------------------------------
@@ -106,4 +158,5 @@ class ReelOut(ORMModel):
     duracion: float | None
     error: str | None
     created_at: datetime
+
 

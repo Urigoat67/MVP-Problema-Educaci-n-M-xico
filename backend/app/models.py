@@ -3,7 +3,18 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -23,6 +34,11 @@ class Plantel(Base):
     nombre: Mapped[str] = mapped_column(String(200))
     clave: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Public code teachers/students use to self-register (e.g. "ESC-7X9K").
+    join_code: Mapped[str | None] = mapped_column(String(32), unique=True, index=True)
+    allow_self_registration: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -36,6 +52,7 @@ class Plantel(Base):
 
 class Usuario(Base):
     __tablename__ = "usuarios"
+    __table_args__ = (Index("ix_usuarios_plantel_rol", "plantel_id", "rol"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     plantel_id: Mapped[int | None] = mapped_column(ForeignKey("planteles.id"), index=True)
@@ -45,6 +62,9 @@ class Usuario(Base):
     password_hash: Mapped[str] = mapped_column(String(200))
     rol: Mapped[str] = mapped_column(String(20), default=Rol.ALUMNO.value)
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false()
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -63,6 +83,7 @@ class Usuario(Base):
 
 class Grupo(Base):
     __tablename__ = "grupos"
+    __table_args__ = (Index("ix_grupos_plantel_nombre", "plantel_id", "nombre"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     plantel_id: Mapped[int] = mapped_column(ForeignKey("planteles.id"), index=True)

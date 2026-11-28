@@ -8,6 +8,8 @@ services:
       DATABASE_URL: sqlite:////data/aula.db
       SECRET_KEY: dev-secret-no-usar-en-produccion
       CORS_ORIGINS: '["http://localhost:3000"]'
+      # app/reels/page.tsx todavía no manda token (y <video src> no puede): modo demo.
+      REELS_REQUIRE_AUTH: "false"
     volumes:
       - ./backend:/app
       - aula-data:/data

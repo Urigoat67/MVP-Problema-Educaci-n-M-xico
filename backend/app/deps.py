@@ -11,12 +11,35 @@ from app.models import Rol, Usuario
 from app.security import decode_token
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.api_v1_prefix}/auth/login")
+optional_oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.api_v1_prefix}/auth/login", auto_error=False
+)
 
 
 def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> Usuario:
+    return _user_from_token(token, db)
+
+
+def get_reels_user(
+    token: Annotated[str | None, Depends(optional_oauth2_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Usuario | None:
+    """Authenticated user, or ``None`` only when ``settings.reels_require_auth`` is off."""
+    if token is None:
+        if settings.reels_require_auth:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="No se pudo validar la credencial.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return None
+    return _user_from_token(token, db)
+
+
+def _user_from_token(token: str, db: Session) -> Usuario:
     exc = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="No se pudo validar la credencial.",
